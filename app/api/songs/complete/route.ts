@@ -1,10 +1,12 @@
+import { and, eq, ne } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 
 import { AUDIO_HEADER_BYTES, verifyAudioHeader } from '@/lib/audio-file-signature.mjs'
+import { getRequestUser } from '@/lib/auth-session'
+import { db } from '@/lib/db'
+import { songs } from '@/lib/db/schema'
+import { deletePrivateAudio, signPrivateAudio, storePrivateAudio } from '@/lib/storage'
 import { enforcePolicy } from '@/lib/rate-limit'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { SUPABASE_NOT_CONFIGURED } from '@/lib/supabase/config'
-import { createClient } from '@/lib/supabase/server'
 
 export const runtime = 'nodejs'
 
@@ -49,15 +51,8 @@ function extensionFor(type: string): string | null {
  * valiendo.
  */
 export async function POST(request: Request) {
-  const supabase = await createClient()
-  if (!supabase) return NextResponse.json({ error: SUPABASE_NOT_CONFIGURED, code: 'not_configured' }, { status: 503 })
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getRequestUser(request)
   if (!user) return NextResponse.json({ error: 'Inicia sesión para guardar tu canción.', code: 'unauthorized' }, { status: 401 })
-  const admin = createAdminClient()
-  if (!admin) return NextResponse.json({ error: SUPABASE_NOT_CONFIGURED, code: 'not_configured' }, { status: 503 })
 
   const rateLimited = await enforcePolicy(
     request,
@@ -118,12 +113,10 @@ export async function POST(request: Request) {
   // La fila tiene que existir y ser del usuario. Se consulta con su propio
   // cliente: RLS ya filtra por dueño, así que un songId ajeno devuelve null.
   // También se filtra por user_id en el código (defensa en profundidad).
-  const { data: song } = await supabase
-    .from('songs')
-    .select('id, status, engine')
-    .eq('id', songId)
-    .eq('user_id', user.id)
-    .maybeSingle()
+  const [song] = await db.select({ id: songs.id, status: songs.status, engine: songs.engine })
+    .from(songs)
+    .where(and(eq(songs.id, songId), eq(songs.userId, user.id)))
+    .limit(1)
 
   if (!song) return NextResponse.json({ error: 'Esa canción no existe en tu biblioteca.', code: 'not_found' }, { status: 404 })
   if (song.engine !== 'local') {
@@ -139,48 +132,46 @@ export async function POST(request: Request) {
   }
 
   const path = `${user.id}/${songId}.${extension}`
-  const { error: uploadError } = await supabase.storage.from('song-audio').upload(path, file, {
-    contentType: file.type,
-    upsert: true,
-  })
-
-  if (uploadError) {
-    console.error('[songs/complete] subida rechazada', uploadError.message)
+  let signedUrl: string
+  try {
+    await storePrivateAudio(user.id, path, new Uint8Array(await file.arrayBuffer()), file.type)
+    signedUrl = await signPrivateAudio(user.id, path, SIGNED_URL_TTL_SECONDS)
+  } catch (error) {
+    console.error('[songs/complete] subida/firma en almacenamiento privado falló', error instanceof Error ? error.message : String(error))
     return NextResponse.json(
       { error: 'No pudimos guardar tu audio. Inténtalo otra vez.', code: 'storage_error' },
       { status: 502 },
     )
   }
 
-  // Firma corta para que suene ahora mismo; `/api/songs` la renueva en cada
-  // listado. Lo que queda permanente en la fila es `storage_path`.
-  const { data: signed } = await supabase.storage.from('song-audio').createSignedUrl(path, SIGNED_URL_TTL_SECONDS)
+  const [updated] = await db.update(songs).set({
+    status: 'ready',
+    audioUrl: signedUrl,
+    storagePath: path,
+    durationSeconds: String(duration),
+    updatedAt: new Date(),
+  }).where(and(
+    eq(songs.id, songId),
+    eq(songs.userId, user.id),
+    eq(songs.engine, 'local'),
+    ne(songs.status, 'ready'),
+    ne(songs.status, 'error'),
+  )).returning({ id: songs.id })
 
-  if (!signed?.signedUrl) {
-    return NextResponse.json({ error: 'No pudimos firmar el audio guardado.', code: 'storage_error' }, { status: 502 })
-  }
-
-  const marked = await admin.rpc('mark_song_ready', {
-    p_owner: user.id,
-    p_song_id: songId,
-    p_audio_url: signed.signedUrl,
-    p_duration_seconds: duration,
-    p_storage_path: path,
-  })
-
-  if (marked.error || marked.data !== true) {
-    console.error('[songs/complete] mark_song_ready falló', marked.error?.message ?? 'transición rechazada')
-    return NextResponse.json(
-      { error: 'El audio quedó guardado pero no pudimos registrar la canción; inténtalo otra vez.', code: 'update_failed' },
-      { status: 500 },
-    )
+  if (!updated) {
+    try {
+      await deletePrivateAudio(user.id, path)
+    } catch (error) {
+      console.error('[songs/complete] no se pudo limpiar audio sin fila', error instanceof Error ? error.message : String(error))
+    }
+    return NextResponse.json({ error: 'La canción cambió mientras guardábamos el audio.', code: 'update_failed' }, { status: 409 })
   }
 
   return NextResponse.json(
     {
       songId,
       storagePath: path,
-      audioUrl: signed?.signedUrl ?? null,
+      audioUrl: signedUrl,
       expiresAt: Math.floor(Date.now() / 1000) + SIGNED_URL_TTL_SECONDS,
     },
     { headers: PRIVATE_HEADERS },
