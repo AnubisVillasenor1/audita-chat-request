@@ -116,6 +116,62 @@ export const audioGenerationTasks = pgTable('audio_generation_tasks', {
   completedAt: timestamp('completed_at', { withTimezone: true }),
 })
 
+export const voiceProfiles = pgTable('voice_profiles', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull(),
+  federationId: text('federation_id').notNull().default('FED-01'),
+  name: text('name').notNull(),
+  description: text('description'),
+  language: text('language').notNull(),
+  baseVoiceId: text('base_voice_id').notNull(),
+  characteristics: jsonb('characteristics').notNull().default({}),
+  isConsented: boolean('is_consented').notNull().default(false),
+  consentVersion: text('consent_version'),
+  consentedAt: timestamp('consented_at', { withTimezone: true }),
+  status: text('status').notNull().default('active'),
+  createdAt: createdAt('created_at'),
+  updatedAt: updatedAt('updated_at'),
+})
+
+export const voiceGenerations = pgTable('voice_generations', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  taskId: uuid('task_id').notNull().unique(),
+  voiceProfileId: uuid('voice_profile_id').notNull(),
+  userId: text('user_id').notNull(),
+  federationId: text('federation_id').notNull().default('FED-01'),
+  text: text('text').notNull(),
+  language: text('language').notNull(),
+  status: text('status').notNull().default('processing'),
+  progress: integer('progress').notNull().default(0),
+  parameters: jsonb('parameters').notNull().default({}),
+  audioBucket: text('audio_bucket'),
+  audioObjectKey: text('audio_object_key'),
+  audioMimeType: text('audio_mime_type'),
+  contentHash: text('content_hash'),
+  errorMessage: text('error_message'),
+  idempotencyKey: uuid('idempotency_key').notNull(),
+  byteSize: bigint('byte_size', { mode: 'number' }),
+  createdAt: createdAt('created_at'),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+})
+
+export const voiceConsents = pgTable('voice_consents', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull(),
+  voiceProfileId: uuid('voice_profile_id').notNull(),
+  consentType: text('consent_type').notNull(),
+  consentText: text('consent_text').notNull(),
+  consentVersion: text('consent_version').notNull(),
+  acceptedAt: createdAt('accepted_at'),
+})
+
+export const generationCallbackTickets = pgTable('generation_callback_tickets', {
+  nonce: text('nonce').primaryKey(),
+  songId: uuid('song_id').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  consumedAt: timestamp('consumed_at', { withTimezone: true }),
+})
+
 export const songs = pgTable('songs', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: text('user_id').notNull(),
