@@ -2,8 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { callLicenseService } from '@/lib/licensing/license-service'
 import { enforcePolicy } from '@/lib/rate-limit'
-import { createClient } from '@/lib/supabase/server'
-import { SUPABASE_NOT_CONFIGURED } from '@/lib/supabase/config'
+import { getCurrentUser, getRequestUser } from '@/lib/auth-session'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -11,9 +10,7 @@ export const dynamic = 'force-dynamic'
 const revokeSchema = z.object({ licenseId: z.string().trim().min(8).max(96) }).strict()
 
 export async function GET() {
-  const supabase = await createClient()
-  if (!supabase) return NextResponse.json({ error: SUPABASE_NOT_CONFIGURED }, { status: 503 })
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Inicia sesión para ver tus licencias.' }, { status: 401 })
   const result = await callLicenseService<{ licenses: Array<{ jti: string; plan: string; status: string; issued_at: string; expires_at: string; revoked_at: string | null; device_id: string; token: string }> }>(`/v1/licenses/${encodeURIComponent(user.id)}`)
   if (!result.ok) return NextResponse.json({ error: 'No se pudieron cargar tus licencias.' }, { status: result.status })
@@ -21,9 +18,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient()
-  if (!supabase) return NextResponse.json({ error: SUPABASE_NOT_CONFIGURED }, { status: 503 })
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getRequestUser(request)
   if (!user) return NextResponse.json({ error: 'Inicia sesión para desactivar una licencia.' }, { status: 401 })
   const limited = await enforcePolicy(request, 'licensing.revoke', 'Has solicitado varias desactivaciones. Espera un momento.', {}, user.id)
   if (limited) return limited
