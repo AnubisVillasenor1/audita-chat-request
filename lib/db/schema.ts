@@ -1,4 +1,5 @@
 import {
+  bigint,
   boolean,
   date,
   integer,
@@ -87,6 +88,32 @@ export const entitlements = pgTable('entitlements', {
   entitlementReconciliationRequired: boolean('entitlement_reconciliation_required').notNull().default(false),
   lastStripeSessionId: text('last_stripe_session_id'),
   updatedAt: updatedAt('updated_at'),
+})
+
+export const audioGenerationTasks = pgTable('audio_generation_tasks', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  taskId: uuid('task_id').notNull().unique(),
+  userId: text('user_id').notNull(),
+  federationId: text('federation_id').notNull().default('FED-01'),
+  idempotencyKey: uuid('idempotency_key').notNull(),
+  prompt: text('prompt').notNull(),
+  mode: text('mode').notNull().default('instrumental'),
+  status: text('status').notNull().default('queued'),
+  progress: integer('progress').notNull().default(0),
+  parameters: jsonb('parameters').notNull().default({}),
+  audioObjectKey: text('audio_object_key'),
+  audioBucket: text('audio_bucket'),
+  audioMimeType: text('audio_mime_type'),
+  byteSize: bigint('byte_size', { mode: 'number' }),
+  durationSeconds: numeric('duration_seconds'),
+  sampleRate: integer('sample_rate'),
+  contentHash: text('content_hash'),
+  spectralMetadata: jsonb('spectral_metadata'),
+  errorMessage: text('error_message'),
+  quotaRefunded: boolean('quota_refunded').notNull().default(false),
+  createdAt: createdAt('created_at'),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
 })
 
 export const songs = pgTable('songs', {
