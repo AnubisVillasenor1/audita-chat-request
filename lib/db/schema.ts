@@ -1,0 +1,116 @@
+import {
+  boolean,
+  date,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core'
+
+const createdAt = (name = 'createdAt') => timestamp(name, { withTimezone: true }).notNull().defaultNow()
+const updatedAt = (name = 'updatedAt') => timestamp(name, { withTimezone: true }).notNull().defaultNow()
+
+export const authUser = pgTable('user', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull().unique(),
+  emailVerified: boolean('emailVerified').notNull().default(false),
+  image: text('image'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  role: text('role').notNull().default('user'),
+})
+
+export const session = pgTable('session', {
+  id: text('id').primaryKey(),
+  expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
+  token: text('token').notNull().unique(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  ipAddress: text('ipAddress'),
+  userAgent: text('userAgent'),
+  userId: text('userId').notNull().references(() => authUser.id, { onDelete: 'cascade' }),
+})
+
+export const account = pgTable('account', {
+  id: text('id').primaryKey(),
+  accountId: text('accountId').notNull(),
+  providerId: text('providerId').notNull(),
+  userId: text('userId').notNull().references(() => authUser.id, { onDelete: 'cascade' }),
+  accessToken: text('accessToken'),
+  refreshToken: text('refreshToken'),
+  idToken: text('idToken'),
+  accessTokenExpiresAt: timestamp('accessTokenExpiresAt', { withTimezone: true }),
+  refreshTokenExpiresAt: timestamp('refreshTokenExpiresAt', { withTimezone: true }),
+  scope: text('scope'),
+  password: text('password'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})
+
+export const verification = pgTable('verification', {
+  id: text('id').primaryKey(),
+  identifier: text('identifier').notNull(),
+  value: text('value').notNull(),
+  expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})
+
+export const profiles = pgTable('profiles', {
+  id: text('id').primaryKey(),
+  displayName: text('display_name').notNull().default(''),
+  role: text('role').notNull().default('user'),
+  createdAt: createdAt('created_at'),
+  updatedAt: updatedAt('updated_at'),
+})
+
+export const entitlements = pgTable('entitlements', {
+  userId: text('user_id').primaryKey(),
+  plan: text('plan').notNull().default('free'),
+  basePlan: text('base_plan').notNull().default('free'),
+  active: boolean('active').notNull().default(false),
+  dailyLimit: integer('daily_limit').notNull().default(0),
+  usedToday: integer('used_today').notNull().default(0),
+  localDailyLimit: integer('local_daily_limit').notNull().default(10),
+  localUsedToday: integer('local_used_today').notNull().default(0),
+  resetDate: date('reset_date').notNull().defaultNow(),
+  stripeCustomerId: text('stripe_customer_id'),
+  subscriptionId: text('subscription_id'),
+  subscriptionStatus: text('subscription_status'),
+  currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
+  accessExpiresAt: timestamp('access_expires_at', { withTimezone: true }),
+  extensionExpiresAt: timestamp('extension_expires_at', { withTimezone: true }),
+  entitlementReconciliationRequired: boolean('entitlement_reconciliation_required').notNull().default(false),
+  lastStripeSessionId: text('last_stripe_session_id'),
+  updatedAt: updatedAt('updated_at'),
+})
+
+export const songs = pgTable('songs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull(),
+  title: text('title').notNull(),
+  prompt: text('prompt').notNull(),
+  genre: text('genre'),
+  tempo: integer('tempo'),
+  vocalStyle: text('vocal_style'),
+  instrumentation: text('instrumentation'),
+  lyrics: text('lyrics'),
+  engine: text('engine').notNull().default('local'),
+  status: text('status').notNull().default('queued'),
+  audioUrl: text('audio_url'),
+  storagePath: text('storage_path'),
+  durationSeconds: numeric('duration_seconds', { precision: 7, scale: 2 }),
+  providerTaskId: text('provider_task_id'),
+  error: text('error'),
+  lessonId: text('lesson_id'),
+  musicalKey: text('musical_key'),
+  analysis: jsonb('analysis').notNull().default({}),
+  coreVersion: text('core_version').notNull().default('2.0.0'),
+  analyzedAt: timestamp('analyzed_at', { withTimezone: true }),
+  createdAt: createdAt('created_at'),
+  updatedAt: updatedAt('updated_at'),
+})

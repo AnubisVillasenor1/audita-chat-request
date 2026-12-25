@@ -1,0 +1,35 @@
+# v0 sandbox internal files
+__v0_runtime_loader.js
+__v0_devtools.tsx
+__v0_jsx-dev-runtime.ts
+.snowflake/
+.design-cache/
+.v0-trash/
+.vercel/
+
+# Environment variables
+.env*.local
+
+# Configuración local de herramientas (modelo/proveedor del agente). No es código
+# de la app y no debe fijar el modelo de quien clone el repo.
+opencode.json
+
+# Common ignores
+node_modules
+.next/
+.DS_Store
+
+# Build artefacts y lockfiles ajenos al gestor del proyecto (pnpm)
+tsconfig.tsbuildinfo
+package-lock.json
+!services/license-service/package-lock.json
+services/license-service/dist/
+services/tamv-music-mvp/.venv/
+services/tamv-music-mvp/data/
+
+# docs/stack-reference/pipeline.py se ejecuta como referencia local: ni su caché de
+# bytecode ni sus salidas (pesos y audio) pertenecen al repo.
+__pycache__/
+*.pyc
+.weights/
+.audio-out/
