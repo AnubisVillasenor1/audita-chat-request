@@ -21,16 +21,16 @@ export interface MusicCapability {
 
 const providerConfigured = (): boolean => {
   const provider = process.env.MUSIC_PROVIDER?.trim().toLowerCase()
-  if (provider === 'suno') return Boolean(process.env.API_KEY && process.env.SUNO_CALLBACK_SECRET)
+  if (provider === 'suno') return Boolean(process.env.API_KEY && process.env.GENERATOR_CALLBACK_SECRET)
   if (provider === 'replicate') return Boolean(process.env.REPLICATE_API_TOKEN && process.env.REPLICATE_ACE_STEP_MODEL)
   if (provider === 'fal') return Boolean(process.env.FAL_KEY && process.env.FAL_ACE_STEP_MODEL)
-  if (provider === 'huggingface') return Boolean(process.env.HUGGINGFACEHUB_API_TOKEN && process.env.HUGGINGFACE_MUSIC_MODEL)
-  if (provider === 'local') return Boolean(process.env.LOCAL_MUSIC_API_URL && process.env.LOCAL_MUSIC_API_KEY)
+  if (provider === 'huggingface') return Boolean(process.env.HUGGINGFACEHUB_API_TOKEN)
+  if (provider === 'local') return Boolean(process.env.LOCAL_MUSIC_API_URL)
   return Boolean(
     process.env.API_KEY ||
     (process.env.REPLICATE_API_TOKEN && process.env.REPLICATE_ACE_STEP_MODEL) ||
     (process.env.FAL_KEY && process.env.FAL_ACE_STEP_MODEL) ||
-    (process.env.HUGGINGFACEHUB_API_TOKEN && process.env.HUGGINGFACE_MUSIC_MODEL),
+    process.env.HUGGINGFACEHUB_API_TOKEN,
   )
 }
 
