@@ -22,6 +22,11 @@ const checks = [
   { path: '/curso/laboratorio-audio/evaluacion/capstone', label: 'capstone exam page', method: 'GET', expected: [200] },
   { path: '/robots.txt', label: 'robots.txt metadata route', method: 'GET', expected: [200] },
   { path: '/api/health', label: 'operational health endpoint', method: 'GET', expected: [200] },
+  { path: '/api/capabilities', label: 'capability inventory endpoint', method: 'GET', expected: [200] },
+  { path: '/api/task/task-smoke/retry', label: 'retry requires an authenticated session', method: 'POST', expected: [401] },
+  { path: '/api/songs/00000000-0000-4000-8000-000000000000/artifacts', label: 'artifact listing requires an authenticated session', method: 'GET', expected: [401] },
+  { path: '/api/songs/00000000-0000-4000-8000-000000000000/rights', label: 'rights lookup requires an authenticated session', method: 'GET', expected: [401] },
+  { path: '/api/artifacts/00000000-0000-4000-8000-000000000000/audio', label: 'artifact download requires an authenticated session', method: 'GET', expected: [401] },
   { path: '/sitemap.xml', label: 'sitemap metadata route', method: 'GET', expected: [200] },
   { path: '/api/checkout', label: 'checkout requires an authenticated session', method: 'POST', body: { productId: 'play-and-go-course' }, expected: [401] },
   { path: '/api/generate', label: 'generation requires an authenticated session', method: 'POST', body: { title: 'CI smoke test', prompt: 'instrumental piano', engine: 'local' }, expected: [401] },
@@ -85,6 +90,32 @@ for (const check of checks) {
         console.error('FAIL health contract: missing operational checks or unexpected sensitive output')
       } else {
         console.log('PASS health contract: configuration state only; no secrets')
+      }
+    }
+
+    if (check.path === '/api/capabilities' && response.status === 200) {
+      const payload = await response.json().catch(() => null)
+      const inventoryOk =
+        Array.isArray(payload?.providers) &&
+        payload.providers.length === 5 &&
+        payload.providers.every(
+          (provider) =>
+            typeof provider?.id === 'string' &&
+            typeof provider?.ready === 'boolean' &&
+            provider?.operations &&
+            provider?.rights &&
+            Array.isArray(provider?.blockers),
+        ) &&
+        typeof payload?.engines?.wavEditing?.available === 'boolean' &&
+        payload?.engines?.stemSeparation?.available === false &&
+        typeof payload?.activeProvider === 'string' &&
+        !JSON.stringify(payload).includes('AWS_SECRET_ACCESS_KEY') &&
+        !JSON.stringify(payload).includes('DATABASE_URL')
+      if (!inventoryOk) {
+        failures += 1
+        console.error('FAIL capability inventory contract: providers, engines or sanitized output missing')
+      } else {
+        console.log('PASS capability inventory contract: five providers and honest engine states')
       }
     }
 

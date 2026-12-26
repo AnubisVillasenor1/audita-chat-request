@@ -4,11 +4,13 @@ import { NextResponse } from 'next/server'
 import { getRequestUser } from '@/lib/auth-session'
 import { db } from '@/lib/db'
 import { generationCallbackTickets, songs } from '@/lib/db/schema'
-import { reserveGenerationQuota, refundGenerationQuota } from '@/lib/generation-quota'
+import { reserveGenerationQuota, refundGenerationQuota, refundGenerationQuotaOnce } from '@/lib/generation-quota'
 import { isAdminUser } from '@/lib/admin-access'
 import { getAppUrl } from '@/lib/app-url'
 import { signCallbackUrl } from '@/lib/callback-signature'
 import { COURSE_LESSONS } from '@/lib/course'
+import { MUSIC_PROVIDER_CAPABILITIES } from '@/lib/music/capabilities'
+import { recordStoredOriginal } from '@/lib/music/settlement'
 import { createTask, setTaskStatus } from '@/lib/music/task-store'
 import { getMusicProvider } from '@/lib/music/providers'
 import { isNotConfigured } from '@/lib/music/providers/errors'
@@ -66,28 +68,28 @@ export async function POST(request: Request) {
     if (!isAdmin) await refundGenerationQuota(user.id, engine)
     return NextResponse.json({ error: 'No se pudo guardar tu proyecto. El cupo no se descontó.', code: 'storage_error' }, { status: 503 })
   }
+  const songId = String(song.id)
 
   if (engine === 'local') {
     return NextResponse.json({ song, render: { engine: 'local' as const, prompt, seed: `${LOCAL_SEED_SALT}:${song.id}`, genreId: text(body?.genreId, 40) ?? undefined, bpm: tempo ?? undefined, title }, message: 'Receta lista. El navegador renderiza y guarda tu canción.', quota: { limit: quota.limit, used: quota.used } })
   }
 
   const failSong = async (message: string) => {
-    await db.update(songs).set({ status: 'error', error: message, updatedAt: new Date() }).where(and(eq(songs.id, song.id), eq(songs.userId, user.id)))
+    await db.update(songs).set({ status: 'error', error: message, updatedAt: new Date() }).where(and(eq(songs.id, songId), eq(songs.userId, user.id)))
   }
+  // La devolución se ata al intento (`quota_refunded_at`): un fallo repetido no devuelve dos cupos.
   const failAndRefund = async (message: string) => {
-    if (!isAdmin) await refundGenerationQuota(user.id, engine)
+    if (!isAdmin) {
+      try {
+        const refunded = await refundGenerationQuotaOnce(songId, user.id, 'provider')
+        if (!refunded) console.warn('[generate] cupo ya devuelto para este intento', { songId })
+      } catch (error) {
+        console.error('[generate] no se pudo devolver el cupo', error instanceof Error ? error.message : String(error))
+      }
+    }
     await failSong(message)
   }
-  const base = getAppUrl(request)
-  if (!base) {
-    await failAndRefund('El retorno del proveedor no está configurado.')
-    return NextResponse.json({ error: 'El estudio con voces no está disponible ahora. Puedes crear con el motor local gratis.', code: 'not_configured', fallback: 'local' }, { status: 503 })
-  }
-  const signature = await signCallbackUrl(String(song.id))
-  if (!signature) {
-    await failAndRefund('El retorno del proveedor no está configurado.')
-    return NextResponse.json({ error: 'El estudio con voces no está disponible ahora. Puedes crear con el motor local gratis.', code: 'not_configured', fallback: 'local' }, { status: 503 })
-  }
+  const notConfiguredResponse = () => NextResponse.json({ error: 'El estudio con voces no está disponible ahora. Puedes crear con el motor local gratis.', code: 'not_configured', fallback: 'local' }, { status: 503 })
 
   let provider
   try {
@@ -95,14 +97,29 @@ export async function POST(request: Request) {
   } catch (error) {
     if (isNotConfigured(error)) {
       await failAndRefund('Proveedor musical no configurado.')
-      return NextResponse.json({ error: 'El estudio con voces no está disponible ahora. Puedes crear con el motor local gratis.', code: 'not_configured', fallback: 'local' }, { status: 503 })
+      return notConfiguredResponse()
     }
     throw error
   }
 
-  const callbackQuery = new URLSearchParams({ songId: String(song.id), sig: signature.signature, exp: String(signature.expiresAt), nonce: signature.nonce })
-  const callbackUrl = provider.id === 'suno' ? `${base}/api/generate/callback?${callbackQuery.toString()}` : `${base}/api/callback`
-  if (provider.id === 'suno') {
+  const duration = clamp(body?.duration, 5, 120, 30)
+  const instrumental = body?.instrumental === true
+  const needsCallback = MUSIC_PROVIDER_CAPABILITIES[provider.id].operations.callback
+  let callbackUrl: string | undefined
+
+  if (needsCallback) {
+    const base = getAppUrl(request)
+    if (!base) {
+      await failAndRefund('El retorno del proveedor no está configurado.')
+      return notConfiguredResponse()
+    }
+    const signature = await signCallbackUrl(songId)
+    if (!signature) {
+      await failAndRefund('El retorno del proveedor no está configurado.')
+      return notConfiguredResponse()
+    }
+    const callbackQuery = new URLSearchParams({ songId: songId, sig: signature.signature, exp: String(signature.expiresAt), nonce: signature.nonce })
+    callbackUrl = provider.id === 'suno' ? `${base}/api/generate/callback?${callbackQuery.toString()}` : `${base}/api/callback?${callbackQuery.toString()}`
     try {
       await db.insert(generationCallbackTickets).values({ nonce: signature.nonce, songId: song.id, expiresAt: new Date(signature.expiresAt * 1000) })
     } catch (error) {
@@ -112,23 +129,50 @@ export async function POST(request: Request) {
     }
   }
 
+  const taskRequest = { prompt, lyrics: lyrics ?? undefined, instrumental, duration, title, genre: genre ?? undefined }
+
   try {
-    const duration = clamp(body?.duration, 5, 120, 30)
-    const instrumental = body?.instrumental === true
-    const result = await provider.generate({ prompt, lyrics: lyrics ?? undefined, customMode: true, instrumental, duration, callbackUrl, title, genre: genre ?? undefined, ownerId: user.id })
-    createTask({ taskId: result.taskId, provider: result.provider, model: result.model, request: { prompt, lyrics: lyrics ?? undefined, instrumental, duration, callbackUrl, title, genre: genre ?? undefined } })
+    const result = await provider.generate({ ...taskRequest, callbackUrl, ownerId: user.id })
+    const syncAudio = Boolean(result.audioUrl)
+
+    try {
+      await createTask({
+        taskId: result.taskId,
+        songId,
+        userId: user.id,
+        provider: result.provider,
+        model: result.model,
+        request: taskRequest,
+        status: syncAudio ? 'completed' : 'queued',
+      })
+    } catch (error) {
+      console.error('[generate] task persistence failed', error)
+      await failAndRefund('No se pudo registrar la tarea del proveedor.')
+      return NextResponse.json({ error: 'No se pudo registrar la tarea. Tu cupo fue devuelto.', code: 'persistence_error', fallback: 'local' }, { status: 503 })
+    }
 
     if (result.audioUrl) {
-      await db.update(songs).set({ status: 'ready', audioUrl: result.audioUrl, storagePath: result.storagePath ?? null, providerTaskId: result.taskId, updatedAt: new Date() }).where(and(eq(songs.id, song.id), eq(songs.userId, user.id)))
-      setTaskStatus(result.taskId, 'completed', { audioUrl: result.audioUrl, model: result.model })
+      await db.update(songs).set({ status: 'ready', audioUrl: result.audioUrl, storagePath: result.storagePath ?? null, providerTaskId: result.taskId.slice(0, 120), updatedAt: new Date() }).where(and(eq(songs.id, songId), eq(songs.userId, user.id)))
+      await setTaskStatus(result.taskId, 'completed', { audioUrl: result.audioUrl, storagePath: result.storagePath, model: result.model })
+      if (result.storagePath) {
+        await recordStoredOriginal({
+          userId: user.id,
+          songId,
+          provider: result.provider,
+          model: result.model ?? null,
+          storagePath: result.storagePath,
+          source: 'provider-api',
+          metadata: { taskId: result.taskId, mode: 'synchronous' },
+        })
+      }
       return NextResponse.json({ song, taskId: result.taskId, data: { taskId: result.taskId }, provider: result.provider, model: result.model, status: 'completed', quota: { limit: quota.limit, used: quota.used } })
     }
-    await db.update(songs).set({ status: 'generating', providerTaskId: result.taskId.slice(0, 120), updatedAt: new Date() }).where(and(eq(songs.id, song.id), eq(songs.userId, user.id), eq(songs.status, 'queued')))
+    await db.update(songs).set({ status: 'generating', providerTaskId: result.taskId.slice(0, 120), updatedAt: new Date() }).where(and(eq(songs.id, songId), eq(songs.userId, user.id), eq(songs.status, 'queued')))
     return NextResponse.json({ song, taskId: result.taskId, data: { taskId: result.taskId }, provider: result.provider, model: result.model, quota: { limit: quota.limit, used: quota.used } })
   } catch (error) {
     if (isNotConfigured(error)) {
       await failAndRefund('Proveedor musical no configurado.')
-      return NextResponse.json({ error: 'El estudio con voces no está disponible ahora. Puedes crear con el motor local gratis.', code: 'not_configured', fallback: 'local' }, { status: 503 })
+      return notConfiguredResponse()
     }
     console.error('[generate] provider request failed', { message: error instanceof Error ? error.message : String(error), provider: provider.id })
     await failAndRefund('El proveedor musical no respondió.')

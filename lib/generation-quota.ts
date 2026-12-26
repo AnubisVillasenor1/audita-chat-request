@@ -68,3 +68,42 @@ export async function refundGenerationQuota(userId: string, engine: 'local' | 'p
   const field = engine === 'local' ? 'local_used_today' : 'used_today'
   await pool.query(`UPDATE entitlements SET ${field} = greatest(${field} - 1, 0), updated_at = now() WHERE user_id = $1`, [userId])
 }
+
+/**
+ * Devolución idempotente ligada a un intento de canción.
+ *
+ * Antes, dos callbacks de error (reintento del proveedor, o error + reintento
+ * manual) devolvían el cupo dos veces. La marca `songs.quota_refunded_at` se
+ * escribe en la misma transacción que descuenta: como mucho se devuelve una
+ * unidad por intento. Un reintento manual limpia la marca al reservar de nuevo.
+ */
+export async function refundGenerationQuotaOnce(
+  songId: string,
+  userId: string,
+  engine: 'local' | 'provider',
+): Promise<boolean> {
+  const field = engine === 'local' ? 'local_used_today' : 'used_today'
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const marked = await client.query<{ id: string }>(
+      'UPDATE songs SET quota_refunded_at = now(), updated_at = now() WHERE id = $1 AND user_id = $2 AND quota_refunded_at IS NULL RETURNING id',
+      [songId, userId],
+    )
+    if (!marked.rowCount) {
+      await client.query('ROLLBACK')
+      return false
+    }
+    await client.query(
+      `UPDATE entitlements SET ${field} = greatest(${field} - 1, 0), updated_at = now() WHERE user_id = $1`,
+      [userId],
+    )
+    await client.query('COMMIT')
+    return true
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    client.release()
+  }
+}

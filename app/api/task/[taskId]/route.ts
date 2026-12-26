@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { getRequestUser } from '@/lib/auth-session'
 import { db } from '@/lib/db'
 import { songs } from '@/lib/db/schema'
+import { getTaskForUser, listTasksForSong } from '@/lib/music/task-store'
 
 export const runtime = 'nodejs'
 
@@ -21,14 +22,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ task
   if (!user) return NextResponse.json({ error: 'Inicia sesión para consultar tareas.', code: 'unauthorized' }, { status: 401 })
 
   const { taskId } = await params
-  const id = typeof taskId === 'string' ? taskId.trim() : ''
+  let id = typeof taskId === 'string' ? taskId.trim() : ''
   if (!id || id.length > 200) return NextResponse.json({ error: 'Identificador de tarea inválido.', code: 'invalid_request' }, { status: 400 })
+  id = id.slice(0, 120)
 
   let song
   try {
     ;[song] = await db.select({
       id: songs.id,
       status: songs.status,
+      engine: songs.engine,
       audioUrl: songs.audioUrl,
       error: songs.error,
       providerTaskId: songs.providerTaskId,
@@ -41,8 +44,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ task
   }
   if (!song) return NextResponse.json({ error: 'Tarea no encontrada.', code: 'not_found' }, { status: 404 })
 
+  // El estado operativo vive en `music_tasks`; si la fila es anterior a la
+  // migración, la respuesta sigue funcionando con los datos de `songs`.
+  const [task, history] = await Promise.all([
+    getTaskForUser(id, user.id).catch(() => undefined),
+    listTasksForSong(song.id, user.id).catch(() => []),
+  ])
+
   const status =
     song.status === 'ready' ? 'completed' : song.status === 'error' ? 'failed' : song.status === 'generating' ? 'processing' : 'queued'
+  const attempts = task?.attempts ?? history.length
+  const maxAttempts = task?.maxAttempts ?? 3
+  const retryAvailable = song.engine === 'provider' && status === 'failed' && history.length > 0 && history.length < maxAttempts
 
   return NextResponse.json(
     {
@@ -51,10 +64,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ task
         status,
         audioUrl: song.audioUrl ?? null,
         error: song.error ?? null,
-        provider: process.env.MUSIC_PROVIDER ?? undefined,
+        provider: task?.provider ?? process.env.MUSIC_PROVIDER ?? undefined,
+        model: task?.model ?? null,
+        attempts,
+        maxAttempts,
       },
       songId: song.id,
       dbStatus: song.status,
+      retry: { available: retryAvailable, attempts, maxAttempts, endpoint: `/api/task/${encodeURIComponent(id)}/retry` },
     },
     { headers: PRIVATE_HEADERS },
   )

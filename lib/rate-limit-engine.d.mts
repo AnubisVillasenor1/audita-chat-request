@@ -33,6 +33,8 @@ export type RateLimitScope =
   | 'exam.submit'
   | 'progress.write'
   | 'songs.complete'
+  | 'songs.edit'
+  | 'task.retry'
   | 'public'
 
 export const DEFAULT_WINDOW_MS: number

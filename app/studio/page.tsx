@@ -2,10 +2,12 @@ import Link from 'next/link'
 import { ArrowRight, AudioLines, Mic2, MousePointerClick, UserPlus } from 'lucide-react'
 
 import { AccountTabs } from '@/components/account/account-tabs'
-import { LocalComposer } from '@/components/local-composer'
+import { LocalComposer, type ComposerCapabilities } from '@/components/local-composer'
 import { MusicStudio } from '@/components/music-studio'
 import { RealAudioStudio } from '@/components/real-audio-studio'
 import { MusicGenQueueStudio } from '@/components/musicgen-queue-studio'
+import { StudioCapabilities } from '@/components/studio-capabilities'
+import { getCapabilityInventory } from '@/lib/music/capabilities'
 import { FREE_TIER, PRODUCTS, formatPrice } from '@/lib/products'
 
 /**
@@ -31,6 +33,26 @@ export default async function StudioPage({
   const initialPrompt = typeof raw === 'string' ? raw.slice(0, 2000) : ''
 
   const pro = PRODUCTS['play-and-go-pro']
+  const inventory = getCapabilityInventory()
+  const activeProvider = inventory.providers.find((provider) => provider.id === inventory.activeProvider) ?? inventory.providers[0]
+  const commercialLabel =
+    activeProvider.rights.commercialUse === 'allowed'
+      ? 'Uso comercial permitido'
+      : activeProvider.rights.commercialUse === 'restricted'
+        ? 'Uso comercial restringido'
+        : 'Uso comercial por verificar'
+  const durationLabel = activeProvider.durationSeconds.configurable
+    ? `${activeProvider.durationSeconds.min ?? 5}–${activeProvider.durationSeconds.max ?? 120} s`
+    : activeProvider.durationSeconds.note ?? 'La duración la decide el proveedor'
+  const composerCapabilities: ComposerCapabilities = {
+    providerLabel: activeProvider.label,
+    providerReady: activeProvider.ready,
+    providerBlockers: activeProvider.blockers,
+    supportsVocals: activeProvider.operations.vocals,
+    durationLabel,
+    commercialLabel,
+    storageReady: inventory.engines.wavEditing.available,
+  }
 
   const steps = [
     {
@@ -100,16 +122,23 @@ export default async function StudioPage({
           ))}
         </ol>
 
+        <div className="mb-8">
+          <StudioCapabilities inventory={inventory} />
+        </div>
+
         {initialPrompt && (
           <p className="pg-chip mb-5" data-tone="mint" style={{ letterSpacing: '.14em' }}>
             Plantilla cargada desde la biblioteca
           </p>
         )}
 
-        <LocalComposer initialPrompt={initialPrompt} />
+        <LocalComposer initialPrompt={initialPrompt} capabilities={composerCapabilities} />
 
         <div className="mt-8">
-          <MusicGenQueueStudio />
+          <MusicGenQueueStudio
+            available={inventory.engines.musicgenQueue.available}
+            missing={inventory.engines.musicgenQueue.missing}
+          />
         </div>
 
         <section className="mt-8 grid gap-4 md:grid-cols-2">

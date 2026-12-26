@@ -13,7 +13,13 @@ type TaskState = {
   spectralMetadata: Record<string, unknown> | null
 }
 
-export function MusicGenQueueStudio() {
+export function MusicGenQueueStudio({
+  available = true,
+  missing = [],
+}: {
+  available?: boolean
+  missing?: string[]
+}) {
   const [prompt, setPrompt] = useState('')
   const [duration, setDuration] = useState(15)
   const [task, setTask] = useState<TaskState | null>(null)
@@ -52,6 +58,10 @@ export function MusicGenQueueStudio() {
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
+    if (!available) {
+      setError(`El worker de audio no está conectado. Falta ${missing.join(', ') || 'configuración del gateway'}.`)
+      return
+    }
     setBusy(true)
     setError(null)
     setTask(null)
@@ -106,12 +116,17 @@ export function MusicGenQueueStudio() {
           <input type="range" min={5} max={30} step={5} value={duration} onChange={(event) => setDuration(Number(event.target.value))} className="w-full" />
           <span className="pg-note">Límite inicial de 30 segundos para controlar la memoria y el tiempo de GPU.</span>
         </label>
-        <button type="submit" disabled={busy || running || prompt.trim().length < 3} className="pg-btn pg-btn-primary inline-flex w-full items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-50">
+        <button type="submit" disabled={!available || busy || running || prompt.trim().length < 3} className="pg-btn pg-btn-primary inline-flex w-full items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-50">
           {busy || running ? <LoaderCircle size={17} className="animate-spin" /> : <Play size={17} />}
-          {busy ? 'Enviando trabajo…' : running ? 'Generación en proceso…' : 'Generar con MusicGen'}
+          {!available ? 'Worker no conectado' : busy ? 'Enviando trabajo…' : running ? 'Generación en proceso…' : 'Generar con MusicGen'}
         </button>
       </form>
 
+      {!available && (
+        <p role="status" className="pg-note mt-4" data-tone="pending">
+          Generación remota desactivada: falta {missing.join(', ') || 'la configuración del gateway'}. El compositor local sigue funcionando.
+        </p>
+      )}
       {error && <p role="alert" className="mt-4 rounded-lg border p-3 text-sm" style={{ borderColor: 'var(--pg-danger, #b91c1c)' }}>{error}</p>}
       {task && (
         <div className="mt-5 rounded-xl border p-4" style={{ borderColor: 'var(--pg-line)' }} aria-live="polite">
