@@ -91,11 +91,12 @@ const checks = [
       files.queue.includes('missing.join'),
   ],
   [
-    'el panel muestra el estado real de cada motor y los stems como no disponibles',
+    'el panel muestra el estado real de cada motor y los stems dependen del servicio configurado',
     files.studioPanel.includes('inventory.engines') &&
       files.studioPanel.includes('Requiere configuración') &&
       files.capabilities.includes('stemSeparation') &&
-      files.capabilities.includes('available: false'),
+      files.capabilities.includes('getStemServiceConfig') &&
+      files.capabilities.includes('available: stems.configured'),
   ],
   [
     'el inventario declara qué operaciones de edición existen realmente',

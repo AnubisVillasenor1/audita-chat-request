@@ -33,7 +33,7 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY}
-      S3_BUCKET: ${S3_BUCKET:-tamv-audio}
+      S3_BUCKET: ${S3_BUCKET:-song-audio}
     volumes:
       - ./minio-worker-policy.json:/policy.json:ro
       - ./bootstrap-minio.sh:/bootstrap-minio.sh:ro
@@ -54,6 +54,20 @@ services:
     expose: ["8001"]
     networks: [audio-internal]
 
+  stems:
+    build:
+      context: ../..
+      dockerfile: services/stems/Dockerfile
+    restart: unless-stopped
+    environment:
+      STEMS_INTERNAL_TOKEN: ${STEMS_INTERNAL_TOKEN:?Set STEMS_INTERNAL_TOKEN}
+      STEMS_MODEL: ${STEMS_MODEL:-htdemucs}
+      STEMS_MAX_DURATION_SECONDS: ${STEMS_MAX_DURATION_SECONDS:-120}
+      TORCH_HOME: /models/torch
+    volumes: ["model_cache:/models"]
+    expose: ["8090"]
+    networks: [audio-internal]
+
   gateway-worker:
     build:
       context: ../..
@@ -69,15 +83,14 @@ services:
       GATEWAY_PORT: "8080"
       METRICS_PORT: "9101"
       GATEWAY_INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:?Set GATEWAY_INTERNAL_TOKEN}
-      SUPABASE_URL: ${SUPABASE_URL:?Set SUPABASE_URL}
-      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?Set SUPABASE_SERVICE_ROLE_KEY}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the Neon Postgres connection string}
       AUDIOCORE_URL: http://musicgen:8001
       AUDIOCORE_INTERNAL_TOKEN: ${AUDIOCORE_INTERNAL_TOKEN:?Set AUDIOCORE_INTERNAL_TOKEN}
       S3_ENDPOINT: http://minio:9000
       S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:?Set S3_PUBLIC_ENDPOINT to the HTTPS S3-compatible download endpoint}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Create a least-privilege MinIO worker user}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:?Create a least-privilege MinIO worker user}
-      S3_BUCKET: ${S3_BUCKET:-tamv-audio}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?Create a least-privilege MinIO worker secret}
+      S3_BUCKET: ${S3_BUCKET:-song-audio}
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-1}
       WORKER_MAX_JOBS_PER_MINUTE: ${WORKER_MAX_JOBS_PER_MINUTE:-6}
     expose: ["8080", "9101"]

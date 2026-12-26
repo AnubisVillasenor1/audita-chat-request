@@ -136,6 +136,28 @@ Checklist antes de prometer analisis nativo en produccion:
 - [ ] Tratar AVX-512, TensorRT y LibTorch como perfiles opcionales no
       garantizados; el fallback escalar/AVX2 es el contrato soportado.
 
+### P1 - Worker MusicGen y separación en stems viven fuera de Vercel
+
+El estudio encola MusicGen en `services/gateway-worker` (Redis/BullMQ) y separa
+stems con `services/stems` (Demucs, MIT). Ambos necesitan un host persistente
+(CPU/GPU) y red privada; Vercel sólo ejecuta la app. Si faltan las variables, la
+UI desactiva el control y `/api/capabilities` lo declara.
+
+Checklist antes de prometer estas capacidades en producción:
+
+- [ ] Aplicar `20261226120000_worker_engine.sql` (CHECK de `songs.engine` con `worker`).
+- [ ] Configurar `AUDIO_QUEUE_GATEWAY_URL`, `GATEWAY_INTERNAL_TOKEN`,
+      `STEM_SEPARATION_URL`, `STEM_SEPARATION_TOKEN` en Vercel (Production).
+- [ ] El bucket del worker (`S3_BUCKET`) debe ser `song-audio` (el de la app) o
+      el guardado en biblioteca recurre al gateway; nunca exponer 8080/8090 sin
+      proxy autenticado.
+- [ ] MusicGen-small es CC-BY-NC-4.0: el registro de derechos lo marca como uso
+      comercial restringido; no prometer uso comercial sin cambiar de pesos.
+- [ ] Demucs y sus pesos son MIT; los stems heredan la licencia del audio de
+      entrada. Sólo WAV, ≤ 25 MB y ≤ 120 s por petición.
+- [ ] Repetir `BASE_URL=https://<staging> node scripts/staging-e2e.mjs` con dos
+      cuentas en un staging real antes de publicar.
+
 El plan multiagente de `/api/music/agents` es una heuristica local
 determinista (`source: 'rules'`); no consume cuota de un LLM ni certifica
 calidad musical. No presentarlo como IA remota ni como evaluacion humana.

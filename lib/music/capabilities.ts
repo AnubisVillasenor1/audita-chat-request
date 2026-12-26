@@ -246,6 +246,26 @@ export function storageConfigured(env: Record<string, string | undefined> = proc
   )
 }
 
+export interface StemServiceConfig {
+  url: string | null
+  token: string | null
+  configured: boolean
+  missing: string[]
+}
+
+/**
+ * Servicio privado de separación en stems (Demucs, MIT).
+ * La app no separa audio por sí sola: sin URL y token el control queda apagado.
+ */
+export function getStemServiceConfig(env: Record<string, string | undefined> = process.env): StemServiceConfig {
+  const url = env.STEM_SEPARATION_URL?.trim() || null
+  const token = env.STEM_SEPARATION_TOKEN?.trim() || null
+  const missing: string[] = []
+  if (!url) missing.push('STEM_SEPARATION_URL')
+  if (!token) missing.push('STEM_SEPARATION_TOKEN')
+  return { url, token, configured: missing.length === 0, missing }
+}
+
 /**
  * Precedencia única de proveedor activo. `providers/index.ts` la usa para
  * ejecutar y el inventario para reportar: ambos no pueden discrepar.
@@ -401,6 +421,7 @@ export function getCapabilityInventory(env: Record<string, string | undefined> =
   const storageReady = storageConfigured(env)
   const queueMissing = ['AUDIO_QUEUE_GATEWAY_URL', 'GATEWAY_INTERNAL_TOKEN'].filter((name) => !env[name]?.trim())
   const audioCoreReady = Boolean(env.TAMV_AUDIO_CORE_URL?.trim())
+  const stems = getStemServiceConfig(env)
 
   return {
     generatedAt: new Date().toISOString(),
@@ -445,11 +466,13 @@ export function getCapabilityInventory(env: Record<string, string | undefined> =
         operations: ['analyse-spectrum', 'key-estimate', 'spectral-contrast'],
       },
       stemSeparation: {
-        available: false,
-        label: 'Separación en stems',
-        detail: 'No hay servicio de separación integrado. El modelo de artefactos ya admite stems para cuando exista.',
-        missing: ['servicio de separación de fuentes'],
-        operations: [],
+        available: stems.configured,
+        label: 'Separación en stems (Demucs)',
+        detail: stems.configured
+          ? 'Demucs (MIT) separa un WAV en voces, batería, bajo y otros en un servicio privado; cada stem se guarda como artefacto con su licencia.'
+          : 'Sin STEM_SEPARATION_URL y STEM_SEPARATION_TOKEN no hay separación de fuentes; el control queda desactivado.',
+        missing: stems.missing,
+        operations: ['separate-4-stems', 'private-storage', 'rights-record'],
       },
       rightsRegistry: {
         available: true,

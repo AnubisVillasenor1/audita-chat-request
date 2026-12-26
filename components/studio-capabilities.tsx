@@ -54,7 +54,6 @@ export function StudioCapabilities({ inventory }: { inventory: CapabilityInvento
 
       <ul className="mt-5 grid gap-3 md:grid-cols-2">
         {engineItems.map(([key, engine]) => {
-          const unavailableByDesign = key === 'stemSeparation'
           return (
             <li key={key} className="pg-inset flex items-start gap-3 p-4">
               {engine.available ? (
@@ -67,8 +66,8 @@ export function StudioCapabilities({ inventory }: { inventory: CapabilityInvento
                   <strong className="text-sm" style={{ color: 'var(--pg-ink)' }}>
                     {engine.label}
                   </strong>
-                  <span className="pg-pill" data-tone={engine.available ? 'mint' : unavailableByDesign ? undefined : 'amber'}>
-                    {engine.available ? 'Disponible' : unavailableByDesign ? 'No disponible' : 'Requiere configuración'}
+                  <span className="pg-pill" data-tone={engine.available ? 'mint' : 'amber'}>
+                    {engine.available ? 'Disponible' : 'Requiere configuración'}
                   </span>
                 </div>
                 <p className="pg-note mt-1.5">{engine.detail}</p>

@@ -44,7 +44,8 @@ const queueWaiting = new client.Gauge({ name: "tamv_queue_waiting_jobs", help: "
 const schema = z.object({
   taskId: z.string().uuid(),
   // Better Auth user ids are opaque strings, not UUIDs; the Postgres column is text.
-  userId: z.string().trim().min(1).max(128),
+  // El identificador forma parte de la ruta privada del objeto: nada de `/` ni `..`.
+  userId: z.string().trim().min(1).max(128).regex(/^[A-Za-z0-9._:@-]+$/),
   prompt: z.string().trim().min(3).max(2000),
   mode: z.enum(["instrumental", "vocal", "hybrid"]).default("instrumental"),
   parameters: z.object({
@@ -166,7 +167,8 @@ const worker = new Worker("tamv-audio-generation", async (job) => {
     await updateTask(taskId, { progress: 65 });
     stage = "storage";
     await ensureBucket();
-    const objectKey = `users/${userId}/${taskId}.wav`;
+    // Misma convención que la app (`<userId>/...`) para que la biblioteca pueda leer y firmar el objeto.
+    const objectKey = `${userId}/generation/${taskId}.wav`;
     const sha256 = createHash("sha256").update(audio).digest("hex");
     await s3.send(new PutObjectCommand({ Bucket: bucket, Key: objectKey, Body: audio, ContentType: "audio/wav", Metadata: { "task-id": taskId, "content-sha256": sha256 } }));
     await job.updateProgress({ stage: "stored", progress: 85 });
@@ -176,7 +178,7 @@ const worker = new Worker("tamv-audio-generation", async (job) => {
       status: "completed", progress: 100, audio_object_key: objectKey, audio_bucket: bucket,
       audio_mime_type: "audio/wav", byte_size: audio.length, content_hash: sha256,
       duration_seconds: generated.durationSeconds, sample_rate: generated.sampleRate,
-      spectral_metadata: generated.spectralMetadata ?? null, completed_at: new Date().toISOString()
+      spectral_metadata: { ...(generated.spectralMetadata ?? {}), model: generated.model ?? null, device: generated.device ?? null }, completed_at: new Date().toISOString()
     });
     await job.updateProgress({ stage: "completed", progress: 100 });
     jobsCompleted.inc({ mode }); generationDuration.observe({ mode }, (Date.now() - started) / 1000);

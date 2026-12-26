@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { AudioLines, LoaderCircle, Play, ShieldCheck } from 'lucide-react'
+import { AudioLines, Library, LoaderCircle, Play, ShieldCheck } from 'lucide-react'
 
 type TaskStatus = 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled'
 type TaskState = {
@@ -25,6 +25,9 @@ export function MusicGenQueueStudio({
   const [task, setTask] = useState<TaskState | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [savedSongId, setSavedSongId] = useState<string | null>(null)
   const polling = useRef(false)
   const idempotencyKey = useRef<string | null>(null)
 
@@ -64,6 +67,8 @@ export function MusicGenQueueStudio({
     }
     setBusy(true)
     setError(null)
+    setSaveError(null)
+    setSavedSongId(null)
     setTask(null)
     idempotencyKey.current ??= crypto.randomUUID()
     let receivedResponse = false
@@ -89,6 +94,22 @@ export function MusicGenQueueStudio({
       setError(cause instanceof Error ? cause.message : 'Error inesperado al generar audio.')
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function saveToLibrary() {
+    if (!task || task.status !== 'completed' || saving) return
+    setSaving(true)
+    setSaveError(null)
+    try {
+      const response = await fetch(`/api/generation/${task.taskId}/save`, { method: 'POST', cache: 'no-store' })
+      const body = (await response.json().catch(() => null)) as { songId?: string; error?: string } | null
+      if (!response.ok || !body?.songId) throw new Error(body?.error ?? 'No se pudo guardar en la biblioteca.')
+      setSavedSongId(body.songId)
+    } catch (cause) {
+      setSaveError(cause instanceof Error ? cause.message : 'No se pudo guardar en la biblioteca.')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -136,7 +157,27 @@ export function MusicGenQueueStudio({
           </div>
           <progress className="mt-3 w-full" value={task.progress} max={100} aria-label={'Progreso de generación: ' + task.progress + '%'} />
           <p className="pg-note mt-2">{task.progress}% · {task.status === 'queued' ? 'Esperando un worker disponible.' : task.status === 'processing' ? 'El modelo está generando el audio.' : task.status === 'completed' ? 'Audio guardado; el enlace de descarga es temporal.' : task.error ?? 'La tarea terminó sin audio.'}</p>
-          {task.status === 'completed' && task.audioUrl && <div className="mt-4 space-y-3"><audio controls preload="none" src={task.audioUrl} className="w-full">Tu navegador no soporta reproducción de audio.</audio><a href={task.audioUrl} className="pg-minilink inline-flex" download>Descargar WAV</a></div>}
+          {task.status === 'completed' && task.audioUrl && (
+            <div className="mt-4 space-y-3">
+              <audio controls preload="none" src={task.audioUrl} className="w-full">Tu navegador no soporta reproducción de audio.</audio>
+              <div className="flex flex-wrap items-center gap-3">
+                <a href={task.audioUrl} className="pg-minilink inline-flex" download>Descargar WAV</a>
+                <button
+                  type="button"
+                  onClick={() => void saveToLibrary()}
+                  disabled={saving || Boolean(savedSongId)}
+                  className="pg-btn pg-btn-ghost pg-btn-sm inline-flex items-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {saving ? <LoaderCircle size={15} className="animate-spin" aria-hidden /> : <Library size={15} aria-hidden />}
+                  {savedSongId ? 'Guardada en tu biblioteca' : saving ? 'Guardando…' : 'Guardar en biblioteca'}
+                </button>
+                {savedSongId && (
+                  <a href="/biblioteca" className="pg-minilink inline-flex items-center gap-1.5">Abrir biblioteca</a>
+                )}
+              </div>
+              {saveError && <p role="alert" className="pg-note" data-tone="error">{saveError}</p>}
+            </div>
+          )}
           {task.spectralMetadata && <details className="mt-4"><summary className="pg-minilink cursor-pointer">Metadatos de análisis</summary><pre className="mt-2 overflow-auto rounded-lg p-3 text-xs" style={{ background: 'var(--pg-surface, #111827)' }}>{JSON.stringify(task.spectralMetadata, null, 2)}</pre></details>}
         </div>
       )}

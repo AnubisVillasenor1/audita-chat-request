@@ -34,6 +34,7 @@ interface VersionsPayload {
   song: { id: string; title: string | null; status: string; editable: boolean }
   artifacts: ArtifactView[]
   rights: RightsView[]
+  stems?: { available: boolean; label: string; model: string; missing: string[] }
 }
 
 const COMMERCIAL: Record<RightsView['commercialUse'], { label: string; tone: 'mint' | 'amber' | 'cyan' }> = {
@@ -78,6 +79,8 @@ export function SongVersions({ songId, title }: { songId: string; title: string 
   const [fadeIn, setFadeIn] = useState('')
   const [fadeOut, setFadeOut] = useState('')
   const [normalize, setNormalize] = useState(false)
+  const [stemsBusy, setStemsBusy] = useState(false)
+  const [stemsNotice, setStemsNotice] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -167,7 +170,40 @@ export function SongVersions({ songId, title }: { songId: string; title: string 
     }
   }
 
+  async function separateStems() {
+    if (stemsBusy) return
+    setStemsNotice(null)
+    setError(null)
+    setStemsBusy(true)
+    try {
+      const response = await fetch(`/api/songs/${songId}/stems`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      })
+      const body = (await response.json().catch(() => null)) as
+        | { artifacts?: ArtifactView[]; reused?: boolean; error?: string }
+        | null
+      if (!response.ok || !body) throw new Error(body?.error ?? 'No se pudieron separar los stems.')
+      const count = body.artifacts?.length ?? 0
+      setStemsNotice(
+        body.reused
+          ? `Esta versión ya tenía ${count} stems guardados; se muestran sin volver a procesar.`
+          : `${count} stems creados y guardados en tu biblioteca privada.`,
+      )
+      await load()
+    } catch (cause) {
+      setStemsNotice(cause instanceof Error ? cause.message : 'No se pudieron separar los stems.')
+    } finally {
+      setStemsBusy(false)
+    }
+  }
+
   const editable = Boolean(data?.song.editable)
+  const stemInfo = data?.stems ?? { available: false, label: 'Separación en stems', model: 'htdemucs', missing: ['configuración del servicio'] }
+  const hasWavSource = Boolean(data) && (Boolean(data?.song.editable) || Boolean(data?.artifacts.some((artifact) => artifact.format === 'wav' && artifact.kind !== 'stem')))
+  const hasStems = Boolean(data?.artifacts.some((artifact) => artifact.kind === 'stem'))
+  const stemsDisabled = stemsBusy || !stemInfo.available || !hasWavSource || data?.song.status !== 'ready'
 
   return (
     <details className="mt-4" onToggle={handleToggle}>
@@ -258,6 +294,39 @@ export function SongVersions({ songId, title }: { songId: string; title: string 
                     </li>
                   ))}
                 </ul>
+              )}
+            </section>
+
+            <section aria-label="Separar en stems">
+              <h4 className="pg-label flex items-center gap-2" data-tone="muted">
+                <Layers size={14} aria-hidden /> Separar en stems
+              </h4>
+              <p className="pg-note mt-2">
+                Demucs (MIT) separa el último WAV en voces, batería, bajo y otros. Cada stem queda como artefacto privado
+                y se puede escuchar, descargar o editar como cualquier versión.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => void separateStems()}
+                  disabled={stemsDisabled}
+                  className="pg-btn pg-btn-primary pg-btn-sm disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {stemsBusy ? <LoaderCircle size={15} className="animate-spin" aria-hidden /> : <Layers size={15} aria-hidden />}
+                  {stemsBusy ? 'Separando… puede tardar' : hasStems ? 'Separar la versión actual' : 'Separar en stems (Demucs)'}
+                </button>
+                <p className="pg-note">
+                  {!stemInfo.available
+                    ? `No disponible: falta ${stemInfo.missing.join(', ') || 'configuración del servicio'}.`
+                    : !hasWavSource
+                      ? 'Necesita un WAV guardado en tu biblioteca.'
+                      : 'El audio se procesa en el servicio privado de stems; no se envía a terceros.'}
+                </p>
+              </div>
+              {stemsNotice && (
+                <p role="status" aria-live="polite" className="pg-note mt-3" data-tone="pending">
+                  {stemsNotice}
+                </p>
               )}
             </section>
 

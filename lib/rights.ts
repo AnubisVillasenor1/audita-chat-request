@@ -56,6 +56,14 @@ function workerRights(model: string | null | undefined): ProviderRightsProfile {
   }
 }
 
+const DEMUCS_RIGHTS: ProviderRightsProfile = {
+  licenseName: 'Demucs (separación de fuentes) — MIT',
+  licenseUrl: 'https://github.com/facebookresearch/demucs/blob/main/LICENSE',
+  commercialUse: 'allowed',
+  consent: 'not-required',
+  note: 'Demucs y sus pesos se publican bajo licencia MIT. Los stems derivan del audio original: conserva la licencia de la obra de entrada.',
+}
+
 export function resolveRightsProfile(
   provider: string,
   model?: string | null,
@@ -63,6 +71,7 @@ export function resolveRightsProfile(
 ): ProviderRightsProfile {
   if (provider === 'local-browser') return LOCAL_BROWSER_RIGHTS
   if (provider === 'worker') return workerRights(model)
+  if (provider === 'demucs') return DEMUCS_RIGHTS
   if (provider in MUSIC_PROVIDER_CAPABILITIES) return getProviderRights(provider as MusicProviderId, env)
   return {
     licenseName: `Licencia desconocida (${provider})`,

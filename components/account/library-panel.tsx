@@ -268,7 +268,7 @@ export function LibraryPanel() {
                         {STATUS_LABEL[song.status] ?? song.status}
                       </span>
                       <span className="pg-pill">
-                        Motor: {song.engine === 'provider' ? 'proveedor' : song.engine === 'local' ? 'local' : song.engine}
+                        Motor: {song.engine === 'provider' ? 'proveedor' : song.engine === 'local' ? 'local' : song.engine === 'worker' ? 'MusicGen (worker)' : song.engine}
                       </span>
                       {song.genre && <span>{song.genre}</span>}
                       {typeof song.tempo === 'number' && <span>{song.tempo} BPM</span>}

@@ -15,7 +15,7 @@ import {
 } from '@/lib/audio/artifacts'
 import { applyWavOperations, normalizeOperations, WavError } from '@/lib/audio/wav-dsp.mjs'
 import { getRequestUser } from '@/lib/auth-session'
-import { storageConfigured } from '@/lib/music/capabilities'
+import { getStemServiceConfig, storageConfigured } from '@/lib/music/capabilities'
 import { enforcePolicy } from '@/lib/rate-limit'
 import { getRightsForSong } from '@/lib/rights'
 import { deletePrivateAudio, getPrivateAudio, storePrivateAudio } from '@/lib/storage'
@@ -60,8 +60,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ song
     if (!song) return NextResponse.json({ error: 'Esa canción no está en tu biblioteca.', code: 'not_found' }, { status: 404 })
     const [artifacts, rights] = await Promise.all([listArtifactsForSong(user.id, songId), getRightsForSong(user.id, songId)])
     const songFormat = formatFromStoragePath(song.storagePath)
+    const stemService = getStemServiceConfig()
     return NextResponse.json(
       {
+        stems: {
+          available: stemService.configured && storageConfigured(),
+          label: 'Separación en stems (Demucs, MIT)',
+          model: 'htdemucs',
+          missing: stemService.missing,
+        },
         song: {
           id: song.id,
           title: song.title,

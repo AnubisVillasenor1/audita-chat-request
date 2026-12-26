@@ -34,6 +34,8 @@ export type RateLimitScope =
   | 'progress.write'
   | 'songs.complete'
   | 'songs.edit'
+  | 'songs.stems'
+  | 'generation.save'
   | 'task.retry'
   | 'public'
 
