@@ -27,7 +27,7 @@ services:
   worker:
     build: .
     image: tamv-sonic-engine:local
-    command: ["sh", "-lc", "rq worker --url \"$REDIS_URL\" tamv-sonic"]
+    command: ["sh", "-lc", "rq worker --url \"$$REDIS_URL\" tamv-sonic"]
     env_file: .env
     restart: unless-stopped
     read_only: true
