@@ -23,6 +23,9 @@ No guardes valores secretos en Git, variables NEXT_PUBLIC_ ni logs. La URL del s
 ## Contrato
 Next.js envía solicitud autenticada a POST /v1/generate. El servicio valida payload de 5–30 segundos y host de callback, y encola una tarea en Redis. El worker genera WAV, lo sube a S3 privado y notifica el callback firmado. La aplicación existente procesa el callback y persiste el resultado. La URL presignada es temporal; el pipeline de almacenamiento de la app debe copiarla a su storage definitivo antes de que expire.
 
+## Despliegue del servicio
+En el host de contenedores, copia `services/tamv-sonic-engine/.env.example` a `.env`, rellena los valores fuera del repositorio, valida `docker compose config` y ejecuta `docker compose up -d --build`. Compose levanta API y worker separados con usuario no root, filesystem de sólo lectura y caché persistente. El puerto API queda en loopback; publícalo únicamente detrás de un reverse proxy HTTPS. Configura Redis administrado con TLS y bucket S3 privado. Valida memoria, cuotas y tiempo de inferencia en el host real.
+
 ## Bloqueos para declarar READY
 1. Provisionar Redis/S3 y secretos en los entornos correctos.
 2. Ejecutar worker con CPU/GPU y validar memoria/tiempo real de MusicGen.

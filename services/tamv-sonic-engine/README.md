@@ -18,7 +18,7 @@ Servicio independiente para generación musical asíncrona. La API Next.js llama
 - HF_TOKEN: opcional para modelos privados o límites de descarga.
 
 ## Despliegue
-Construye la imagen con este directorio como contexto y ejecuta dos servicios con la misma imagen: API mediante uvicorn en el puerto 8080 y worker mediante rq worker tamv-sonic. Configura TLS, health check /health, Redis administrado, bucket privado y escalado independiente del worker. No publiques generación sin autenticación y política de red.
+En el host de contenedores, copia `.env.example` a `.env` y completa secretos/servicios fuera del repositorio. Ejecuta `docker compose config` y luego `docker compose up -d --build`. Compose levanta API y worker como procesos separados con usuario no root, filesystem de solo lectura, caché persistente del modelo y puerto de API enlazado sólo a loopback. Publica el servicio detrás de un reverse proxy HTTPS que reenvíe a `127.0.0.1:8080`; no expongas el puerto directamente. Usa Redis administrado con TLS, bucket privado y un endpoint de presign accesible desde la app. Configura health checks y escalado del worker por separado. Valida memoria, cuota y tiempo de inferencia en el host de destino antes de producción.
 
 ## Límites
 Este adaptador ejecuta MusicGen, no todos los motores listados en la biblioteca. No entrega stems, MIDI, voz cantada garantizada ni masterización profesional. La licencia de MusicGen puede restringir el uso comercial. La publicación productiva requiere Redis/S3/secretos y validación de staging.

@@ -61,7 +61,7 @@ def backends() -> dict:
     return {
         "selected": "transformers-musicgen",
         "model": os.environ.get("TAMV_SONIC_MUSICGEN_MODEL", "facebook/musicgen-small"),
-        "available": bool(os.environ.get("REDIS_URL") and (os.environ.get("S3_ENDPOINT") or os.environ.get("AWS_ENDPOINT_URL_S3")) and (os.environ.get("S3_PUBLIC_ENDPOINT") or os.environ.get("S3_ENDPOINT") or os.environ.get("AWS_ENDPOINT_URL_S3"))),
+        "available": bool(os.environ.get("REDIS_URL") and os.environ.get("S3_BUCKET", "song-audio").strip()),
         "capabilities": ["text-to-audio", "instrumental", "async-callback"],
         "limitations": ["voice-generation-not-guaranteed", "stems-not-included", "model-license-must-be-verified"],
     }
