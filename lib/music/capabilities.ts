@@ -26,6 +26,7 @@ const providerConfigured = (): boolean => {
   if (provider === 'fal') return Boolean(process.env.FAL_KEY && process.env.FAL_ACE_STEP_MODEL)
   if (provider === 'huggingface') return Boolean(process.env.HUGGINGFACEHUB_API_TOKEN)
   if (provider === 'local') return Boolean(process.env.LOCAL_MUSIC_API_URL)
+  if (provider) return false
   return Boolean(
     process.env.API_KEY ||
     (process.env.REPLICATE_API_TOKEN && process.env.REPLICATE_ACE_STEP_MODEL) ||
