@@ -15,16 +15,17 @@ import hmac
 import io
 import logging
 import os
+import threading
 import time
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 import soundfile as sf
 import torch
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse, Response
-from prometheus_client import Counter, Histogram, CONTENT_TYPE_LATEST, generate_latest
+from prometheus_client import Counter, Histogram, Info, CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
 from transformers import AutoProcessor, MusicgenForConditionalGeneration
 
@@ -33,8 +34,61 @@ log = logging.getLogger("tamv.musicgen")
 TOKEN = os.getenv("AUDIOCORE_INTERNAL_TOKEN", "").strip()
 MODEL_ID = os.getenv("MUSICGEN_MODEL", "facebook/musicgen-small").strip()
 MAX_DURATION = int(os.getenv("MUSICGEN_MAX_DURATION_SECONDS", "30"))
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-app = FastAPI(title="TAMV MusicGen", version="1.1.0", docs_url=None, redoc_url=None)
+CUDA_AVAILABLE = torch.cuda.is_available()
+DEVICE_REQUESTED = os.getenv("MUSICGEN_DEVICE", "auto").strip().lower() or "auto"
+DTYPE_REQUESTED = os.getenv("MUSICGEN_DTYPE", "auto").strip().lower() or "auto"
+
+_DTYPES = {
+    "auto": torch.float32,
+    "fp32": torch.float32,
+    "float32": torch.float32,
+    "fp16": torch.float16,
+    "float16": torch.float16,
+    "half": torch.float16,
+    "bf16": torch.bfloat16,
+    "bfloat16": torch.bfloat16,
+}
+
+
+def _resolve_device(requested: str) -> str:
+    if requested == "auto":
+        return "cuda" if CUDA_AVAILABLE else "cpu"
+    if requested == "cpu":
+        return "cpu"
+    if requested.startswith("cuda"):
+        if not CUDA_AVAILABLE:
+            log.warning("MUSICGEN_DEVICE=%s pedido sin CUDA disponible; usando cpu", requested)
+            return "cpu"
+        try:
+            index = torch.device(requested).index
+        except (RuntimeError, ValueError):
+            log.warning("MUSICGEN_DEVICE=%s no es válido; usando cuda", requested)
+            return "cuda"
+        if index is not None and index >= torch.cuda.device_count():
+            log.warning(
+                "MUSICGEN_DEVICE=%s supera las %d GPU visibles; usando cuda:0",
+                requested,
+                torch.cuda.device_count(),
+            )
+            return "cuda:0"
+        return requested
+    log.warning("MUSICGEN_DEVICE=%s desconocido; usando auto", requested)
+    return "cuda" if CUDA_AVAILABLE else "cpu"
+
+
+DEVICE = _resolve_device(DEVICE_REQUESTED)
+DTYPE = _DTYPES.get(DTYPE_REQUESTED)
+if DTYPE is None:
+    log.warning("MUSICGEN_DTYPE=%s desconocido; usando fp32", DTYPE_REQUESTED)
+    DTYPE = torch.float32
+if DEVICE == "cpu" and DTYPE != torch.float32:
+    # En CPU, fp16/bf16 es lento o no está soportado por todas las operaciones;
+    # el cálculo en CPU se queda siempre en fp32.
+    log.warning("MUSICGEN_DTYPE=%s con device=cpu; usando fp32", DTYPE_REQUESTED)
+    DTYPE = torch.float32
+PRECISION = {torch.float32: "fp32", torch.float16: "fp16", torch.bfloat16: "bf16"}[DTYPE]
+
+app = FastAPI(title="TAMV MusicGen", version="1.2.0", docs_url=None, redoc_url=None)
 generation_total = Counter("tamv_musicgen_generations_total", "MusicGen generations", ["model", "status"])
 generation_latency = Histogram(
     "tamv_musicgen_generation_seconds",
@@ -42,6 +96,11 @@ generation_latency = Histogram(
     ["model"],
     buckets=(1, 5, 10, 30, 60, 120, 300, 600),
 )
+device_info = Info("tamv_musicgen_device", "Dispositivo y precisión de inferencia de MusicGen")
+device_info.info({"model": MODEL_ID, "device": DEVICE, "precision": PRECISION})
+
+_MODEL_LOCK = threading.Lock()
+_INFERENCE_LOCK = threading.Lock()
 
 
 class Parameters(BaseModel):
@@ -60,18 +119,51 @@ class GenerationRequest(BaseModel):
     parameters: Parameters
 
 
+def _transformers_uses_dtype_kwarg() -> bool:
+    from transformers import __version__ as transformers_version
+
+    try:
+        major, minor = (int(part) for part in transformers_version.split(".")[:2])
+    except (TypeError, ValueError):
+        return False
+    return (major, minor) >= (4, 56)
+
+
 @lru_cache(maxsize=1)
 def model() -> MusicgenForConditionalGeneration:
-    log.info("Loading model=%s device=%s", MODEL_ID, DEVICE)
-    loaded = MusicgenForConditionalGeneration.from_pretrained(MODEL_ID)
-    loaded.to(DEVICE)
-    loaded.eval()
-    return loaded
+    log.info("Loading model=%s device=%s precision=%s", MODEL_ID, DEVICE, PRECISION)
+    # `torch_dtype` quedó obsoleto en transformers 4.56 a favor de `dtype`;
+    # el requisito admite >=4.46,<5, así que se elige según la versión instalada.
+    dtype_kwarg = "dtype" if _transformers_uses_dtype_kwarg() else "torch_dtype"
+    loaded = MusicgenForConditionalGeneration.from_pretrained(MODEL_ID, **{dtype_kwarg: DTYPE})
+    return loaded.to(DEVICE).eval()
 
 
 @lru_cache(maxsize=1)
 def processor():
     return AutoProcessor.from_pretrained(MODEL_ID)
+
+
+def _cuda_device_index() -> int:
+    if DEVICE.startswith("cuda"):
+        return torch.device(DEVICE).index or 0
+    return 0
+
+
+def _gpu_metadata() -> dict[str, Any]:
+    metadata: dict[str, Any] = {
+        "cudaAvailable": CUDA_AVAILABLE,
+        "cudaBuild": torch.version.cuda,
+    }
+    if CUDA_AVAILABLE and DEVICE.startswith("cuda"):
+        index = _cuda_device_index()
+        try:
+            metadata["deviceName"] = torch.cuda.get_device_name(index)
+            capability = torch.cuda.get_device_capability(index)
+            metadata["deviceCapability"] = f"{capability[0]}.{capability[1]}"
+        except Exception as exc:  # pragma: no cover - diagnóstico best-effort
+            log.warning("No se pudo leer la información de la GPU: %s", type(exc).__name__)
+    return metadata
 
 
 def analyse(audio: np.ndarray, sample_rate: int) -> dict:
@@ -129,7 +221,12 @@ def health():
         "backend": "transformers",
         "model": MODEL_ID,
         "device": DEVICE,
+        "deviceRequested": DEVICE_REQUESTED,
+        "precision": PRECISION,
+        "precisionRequested": DTYPE_REQUESTED,
+        "torchVersion": torch.__version__,
         "modelLoaded": model.cache_info().currsize > 0,
+        **_gpu_metadata(),
     }
 
 
@@ -146,27 +243,31 @@ def generate(body: GenerationRequest, authorization: str | None = Header(default
         )
     started = time.monotonic()
     try:
-        if body.parameters.seed is not None:
-            torch.manual_seed(body.parameters.seed)
-            if torch.cuda.is_available():
-                torch.cuda.manual_seed_all(body.parameters.seed)
-        engine = model()
-        text_processor = processor()
-        inputs = text_processor(text=[body.prompt], padding=True, return_tensors="pt")
-        if DEVICE != "cpu":
-            inputs = {key: value.to(DEVICE) for key, value in inputs.items()}
-        frame_rate = int(getattr(engine.config.audio_encoder, "frame_rate", 50) or 50)
-        max_new_tokens = max(1, int(round(duration * frame_rate)))
-        generation_kwargs: dict = {
-            "max_new_tokens": max_new_tokens,
-            "guidance_scale": float(body.parameters.guidanceScale),
-            "do_sample": body.parameters.temperature > 0,
-        }
-        if body.parameters.temperature > 0:
-            generation_kwargs["temperature"] = float(body.parameters.temperature)
-        with torch.inference_mode():
+        # La inferencia se serializa para que dos peticiones simultáneas no
+        # dupliquen el pico de VRAM ni compitan por la misma GPU.
+        with _INFERENCE_LOCK, torch.inference_mode():
+            with _MODEL_LOCK:
+                engine = model()
+                text_processor = processor()
+            if body.parameters.seed is not None:
+                torch.manual_seed(body.parameters.seed)
+                if DEVICE != "cpu":
+                    torch.cuda.manual_seed_all(body.parameters.seed)
+            inputs = text_processor(text=[body.prompt], padding=True, return_tensors="pt")
+            if DEVICE != "cpu":
+                inputs = {key: value.to(DEVICE) for key, value in inputs.items()}
+            frame_rate = int(getattr(engine.config.audio_encoder, "frame_rate", 50) or 50)
+            max_new_tokens = max(1, int(round(duration * frame_rate)))
+            generation_kwargs: dict = {
+                "max_new_tokens": max_new_tokens,
+                "guidance_scale": float(body.parameters.guidanceScale),
+                "do_sample": body.parameters.temperature > 0,
+            }
+            if body.parameters.temperature > 0:
+                generation_kwargs["temperature"] = float(body.parameters.temperature)
             audio_values = engine.generate(**inputs, **generation_kwargs)
-        waveform = audio_values[0, 0].detach().cpu().float().numpy()
+            waveform = audio_values[0, 0].detach().cpu().float().numpy()
+            del audio_values, inputs
         sample_rate = int(getattr(engine.config.audio_encoder, "sampling_rate", 32000) or 32000)
         requested_rate = int(body.parameters.sampleRate)
         if requested_rate != sample_rate:
@@ -189,6 +290,7 @@ def generate(body: GenerationRequest, authorization: str | None = Header(default
                 "spectralMetadata": spectral,
                 "model": MODEL_ID,
                 "device": DEVICE,
+                "precision": PRECISION,
             }
         )
     except HTTPException:
@@ -196,5 +298,7 @@ def generate(body: GenerationRequest, authorization: str | None = Header(default
     except Exception as exc:
         generation_total.labels(model=MODEL_ID, status="error").inc()
         generation_latency.labels(model=MODEL_ID).observe(time.monotonic() - started)
+        if DEVICE != "cpu":
+            torch.cuda.empty_cache()
         log.exception("MusicGen generation failed")
         raise HTTPException(status_code=500, detail="MusicGen generation failed") from exc

@@ -49,6 +49,8 @@ services:
       AUDIOCORE_INTERNAL_TOKEN: ${AUDIOCORE_INTERNAL_TOKEN:?Set AUDIOCORE_INTERNAL_TOKEN}
       MUSICGEN_MODEL: ${MUSICGEN_MODEL:-facebook/musicgen-small}
       MUSICGEN_MAX_DURATION_SECONDS: ${MUSICGEN_MAX_DURATION_SECONDS:-30}
+      MUSICGEN_DEVICE: ${MUSICGEN_DEVICE:-auto}
+      MUSICGEN_DTYPE: ${MUSICGEN_DTYPE:-auto}
       HF_HOME: /models/huggingface
     volumes: ["model_cache:/models"]
     expose: ["8001"]

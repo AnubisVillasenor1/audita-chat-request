@@ -263,5 +263,7 @@ jobs:
 
       - name: Validate Compose configuration
         working-directory: ops/audio-core
-        run: docker compose --env-file .env.example -f docker-compose.yml config --quiet
+        run: |
+          docker compose --env-file .env.example -f docker-compose.yml config --quiet
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.gpu.yml config --quiet
 
