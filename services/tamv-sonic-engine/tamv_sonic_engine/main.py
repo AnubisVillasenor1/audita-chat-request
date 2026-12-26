@@ -4,6 +4,7 @@ import hmac
 import os
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 from redis import Redis
 from rq import Queue
@@ -48,12 +49,13 @@ class GenerateInput(BaseModel):
 
 
 @app.get("/health")
-def health() -> dict:
+def health():
     try:
         ok = bool(_redis().ping())
     except Exception:
         ok = False
-    return {"service": "tamv-sonic-engine", "status": "ready" if ok else "degraded", "queue": ok}
+    payload = {"service": "tamv-sonic-engine", "status": "ready" if ok else "degraded", "queue": ok}
+    return JSONResponse(status_code=200 if ok else 503, content=payload)
 
 
 @app.get("/v1/backends", dependencies=[Depends(_auth)])
