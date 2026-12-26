@@ -134,7 +134,7 @@ export function StudioCapabilities({ inventory }: { inventory: CapabilityInvento
       </div>
 
       <details className="mt-4">
-        <summary className="pg-minilink cursor-pointer">Detalle de los cinco proveedores</summary>
+        <summary className="pg-minilink cursor-pointer">Detalle de los proveedores</summary>
         <ul className="mt-3 flex flex-col gap-2">
           {inventory.providers.map((provider) => (
             <li key={provider.id} className="flex flex-wrap items-start justify-between gap-2 border-t pt-2 text-sm" style={{ borderColor: 'var(--pg-line)' }}>
