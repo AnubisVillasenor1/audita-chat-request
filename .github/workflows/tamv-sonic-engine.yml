@@ -1,0 +1,38 @@
+name: TAMV Sonic Engine service
+
+on:
+  pull_request:
+    paths:
+      - "services/tamv-sonic-engine/**"
+      - "lib/music/capabilities.ts"
+      - "lib/music/providers/**"
+      - "lib/music/types.ts"
+      - ".github/workflows/tamv-sonic-engine.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/tamv-sonic-engine/**"
+      - "lib/music/capabilities.ts"
+      - "lib/music/providers/**"
+      - "lib/music/types.ts"
+
+permissions:
+  contents: read
+
+jobs:
+  python-contract:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/tamv-sonic-engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: services/tamv-sonic-engine/pyproject.toml
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[test]"
+      - run: python -m compileall -q tamv_sonic_engine
+      - run: python -m pytest -q

@@ -1,90 +1,95 @@
-/**
- * Single source of truth for the AI music feature matrix exposed to the UI.
- *
- * Status means what this repository can substantiate today, not what a provider
- * might offer in marketing materials. Secrets are never returned to clients.
- */
-export type MusicCapabilityStatus =
-  | 'implemented'
-  | 'partial'
-  | 'provider_required'
-  | 'not_implemented'
+import type { MusicProviderId } from '@/lib/music/types'
 
+export type MusicCapabilityStatus = 'implemented' | 'partial' | 'provider_required' | 'not_implemented'
 export interface MusicCapability {
-  id: string
-  name: string
-  status: MusicCapabilityStatus
+  id: string; name: string; status: MusicCapabilityStatus
   layer: 'browser' | 'server' | 'provider' | 'legal' | 'operations'
-  description: string
-  dependency?: string
+  description: string; dependency?: string
 }
-
-const providerConfigured = (): boolean => {
-  const provider = process.env.MUSIC_PROVIDER?.trim().toLowerCase()
-  if (provider === 'suno') return Boolean(process.env.API_KEY && process.env.GENERATOR_CALLBACK_SECRET)
-  if (provider === 'replicate') return Boolean(process.env.REPLICATE_API_TOKEN && process.env.REPLICATE_ACE_STEP_MODEL)
-  if (provider === 'fal') return Boolean(process.env.FAL_KEY && process.env.FAL_ACE_STEP_MODEL)
-  if (provider === 'huggingface') return Boolean(process.env.HUGGINGFACEHUB_API_TOKEN)
-  if (provider === 'local') return Boolean(process.env.LOCAL_MUSIC_API_URL)
-  if (provider) return false
-  return Boolean(
-    process.env.API_KEY ||
-    (process.env.REPLICATE_API_TOKEN && process.env.REPLICATE_ACE_STEP_MODEL) ||
-    (process.env.FAL_KEY && process.env.FAL_ACE_STEP_MODEL) ||
-    process.env.HUGGINGFACEHUB_API_TOKEN,
-  )
+export interface ProviderRightsProfile {
+  licenseName: string
+  licenseUrl: string | null
+  commercialUse: 'allowed' | 'restricted' | 'unknown'
+  consent: 'lyrics-declaration' | 'not-required'
+  note: string
 }
-
-export function getMusicCapabilities(): {
-  schemaVersion: 1
-  generatedAt: string
-  provider: { configured: boolean; selected: string | null }
-  summary: { total: number; implemented: number; partial: number; providerRequired: number; notImplemented: number }
-  features: MusicCapability[]
-} {
-  const provider = process.env.MUSIC_PROVIDER?.trim().toLowerCase() || null
-  const hasProvider = providerConfigured()
-
+type ProviderDefinition = {
+  operations: { callback: boolean; synchronous: boolean }
+  requiredEnv: string[]
+  rights: ProviderRightsProfile
+}
+const unknownRights = (name: string): ProviderRightsProfile => ({
+  licenseName: name, licenseUrl: null, commercialUse: 'unknown',
+  consent: 'lyrics-declaration', note: 'Confirma los términos aplicables del proveedor/modelo antes de explotación comercial.'
+})
+export const MUSIC_PROVIDER_CAPABILITIES: Record<MusicProviderId, ProviderDefinition> = {
+  suno: { operations: { callback: true, synchronous: false }, requiredEnv: ['API_KEY', 'GENERATOR_CALLBACK_SECRET'], rights: unknownRights('Términos del proveedor Suno') },
+  replicate: { operations: { callback: true, synchronous: false }, requiredEnv: ['REPLICATE_API_TOKEN', 'REPLICATE_ACE_STEP_MODEL'], rights: unknownRights('Licencia del modelo Replicate configurado') },
+  fal: { operations: { callback: true, synchronous: false }, requiredEnv: ['FAL_KEY', 'FAL_ACE_STEP_MODEL'], rights: unknownRights('Licencia del modelo fal configurado') },
+  huggingface: { operations: { callback: false, synchronous: true }, requiredEnv: ['HUGGINGFACEHUB_API_TOKEN'], rights: unknownRights('Licencia del modelo Hugging Face configurado') },
+  local: { operations: { callback: false, synchronous: true }, requiredEnv: ['LOCAL_MUSIC_API_URL'], rights: unknownRights('Motor musical local') },
+  sonic: { operations: { callback: true, synchronous: false }, requiredEnv: ['TAMV_SONIC_ENGINE_URL', 'TAMV_SONIC_ENGINE_TOKEN'], rights: { licenseName: 'MusicGen: licencia del modelo debe verificarse', licenseUrl: 'https://github.com/facebookresearch/audiocraft/blob/main/model-card.md', commercialUse: 'restricted', consent: 'lyrics-declaration', note: 'El modelo predeterminado MusicGen puede restringir el uso comercial. Verifica la licencia de los pesos antes de explotación comercial.' } },
+}
+export function resolveActiveProvider(env: Record<string, string | undefined> = process.env):
+  { supported: true; id: MusicProviderId; requested: string | null } |
+  { supported: false; requested: string; reason: string } {
+  const requested = env.MUSIC_PROVIDER?.trim().toLowerCase() || null
+  const available = (id: MusicProviderId) => MUSIC_PROVIDER_CAPABILITIES[id].requiredEnv.every((key) => Boolean(env[key]?.trim()))
+  if (requested) {
+    if (!(requested in MUSIC_PROVIDER_CAPABILITIES)) return { supported: false, requested, reason: 'unsupported_provider' }
+    const id = requested as MusicProviderId
+    if (!available(id)) return { supported: false, requested, reason: 'provider_not_configured' }
+    return { supported: true, id, requested }
+  }
+  const precedence: MusicProviderId[] = ['sonic', 'suno', 'replicate', 'fal', 'huggingface', 'local']
+  const id = precedence.find(available)
+  return id ? { supported: true, id, requested: null } : { supported: false, requested: 'none', reason: 'no_provider_configured' }
+}
+export function getProviderRights(provider: MusicProviderId, env: Record<string, string | undefined> = process.env): ProviderRightsProfile {
+  if (provider === 'sonic') {
+    const model = env.TAMV_SONIC_MUSICGEN_MODEL?.trim() || 'facebook/musicgen-small'
+    const license = env.TAMV_SONIC_MODEL_LICENSE?.trim()
+    if (license) return { ...MUSIC_PROVIDER_CAPABILITIES.sonic.rights, licenseName: license, commercialUse: env.TAMV_SONIC_COMMERCIAL_USE === 'allowed' ? 'allowed' : 'unknown', note: 'Licencia declarada por configuración; verifica sus términos y conserva evidencia.' }
+    return { ...MUSIC_PROVIDER_CAPABILITIES.sonic.rights, licenseName: 'Modelo ' + model + ' — licencia por verificar' }
+  }
+  return MUSIC_PROVIDER_CAPABILITIES[provider].rights
+}
+export function getMusicCapabilities() {
+  const provider = resolveActiveProvider(process.env)
+  const hasProvider = provider.supported
+  const selected = provider.supported ? provider.id : null
   const features: MusicCapability[] = [
-    { id: 'complete-song', name: 'Canciones completas', status: hasProvider ? 'partial' : 'provider_required', layer: 'provider', description: 'La ruta de generación asíncrona existe; disponibilidad y calidad dependen del proveedor configurado.', dependency: 'Proveedor musical + callback + base de datos' },
-    { id: 'text-to-music', name: 'Texto a música', status: hasProvider ? 'partial' : 'provider_required', layer: 'provider', description: 'El prompt llega a los adaptadores de generación; no hay contrato universal entre modelos.' },
-    { id: 'singing-voice', name: 'Voces cantadas', status: hasProvider ? 'partial' : 'provider_required', layer: 'provider', description: 'Depende de que el modelo seleccionado admita voz; el motor Tone.js local no genera canto real.' },
-    { id: 'multilingual', name: 'Generación multilingüe', status: hasProvider ? 'partial' : 'provider_required', layer: 'provider', description: 'No existe una matriz de idiomas validada para todos los proveedores.' },
-    { id: 'lyrics', name: 'Letras y estructura lírica', status: 'partial', layer: 'server', description: 'La API admite letras suministradas por el usuario; generación y evaluación lírica automáticas no son universales.' },
-    { id: 'genre-control', name: 'Control de género', status: 'implemented', layer: 'browser', description: 'Catálogo local de perfiles de género y selección determinista de arreglos.' },
-    { id: 'tempo-rhythm', name: 'Tempo y ritmo', status: 'implemented', layer: 'browser', description: 'El compositor local admite BPM y perfiles rítmicos; no garantiza control exacto del audio remoto.' },
-    { id: 'instrumental', name: 'Composición instrumental', status: 'partial', layer: 'browser', description: 'El sintetizador local produce instrumentales; modelos externos pueden producir audio más complejo.' },
-    { id: 'stems', name: 'Separación de stems', status: 'not_implemented', layer: 'provider', description: 'No hay un contrato integrado y comprobado de separación de stems en la API principal.' },
-    { id: 'remix', name: 'Remix y variaciones', status: 'partial', layer: 'browser', description: 'El compositor determinista puede variar semillas y arreglos; remix semántico de audio requiere un modelo compatible.' },
-    { id: 'section-edit', name: 'Edición por secciones', status: 'not_implemented', layer: 'provider', description: 'No se ha verificado edición no destructiva por sección con persistencia de versiones.' },
-    { id: 'extend-audio', name: 'Extensión de audio', status: 'partial', layer: 'provider', description: 'Algunos proveedores/modelos admiten continuación; no hay contrato común garantizado.' },
-    { id: 'audio-reference', name: 'Audio de referencia', status: 'not_implemented', layer: 'provider', description: 'No existe un flujo completo validado de carga, análisis, autorización y conditioning.' },
-    { id: 'exports', name: 'Exportación de audio', status: 'partial', layer: 'server', description: 'El proveedor puede devolver una URL de audio; formatos, stems y calidad de exportación varían.' },
-    { id: 'multitrack', name: 'Edición multipista', status: 'partial', layer: 'browser', description: 'El motor local tiene capas y controles de pista; no equivale a un DAW multipista completo con exportación consolidada.' },
-    { id: 'mastering', name: 'Masterización', status: 'partial', layer: 'browser', description: 'Hay procesamiento de mezcla local; loudness/true-peak conformes y masterización certificada no están demostrados.' },
-    { id: 'video-sync', name: 'Sincronización con vídeo', status: 'not_implemented', layer: 'browser', description: 'No se ha implementado un editor de timeline de vídeo con sincronización musical.' },
-    { id: 'soundtrack', name: 'Bandas sonoras narrativas', status: 'partial', layer: 'browser', description: 'El planificador produce estructuras y perfiles; no analiza automáticamente escenas de vídeo.' },
-    { id: 'voice-conversion', name: 'Conversión vocal', status: 'not_implemented', layer: 'provider', description: 'No hay adaptador integrado y verificado para conversión de voz con consentimiento.' },
-    { id: 'midi', name: 'MIDI editable', status: 'partial', layer: 'browser', description: 'El compositor trabaja con eventos/notas internos; no se ha verificado exportación MIDI estándar.' },
-    { id: 'commercial-rights', name: 'Licencias de uso comercial', status: 'partial', layer: 'legal', description: 'Hay documentación y controles de acceso; falta vincular la licencia del proveedor a cada resultado y recibo de derechos.' },
-    { id: 'ip-provenance', name: 'Trazabilidad de derechos', status: 'partial', layer: 'legal', description: 'Los registros de canción no son todavía un expediente completo de procedencia, consentimiento y licencia por artefacto.' },
-    { id: 'library-collaboration', name: 'Biblioteca y colaboración', status: 'partial', layer: 'server', description: 'Existe persistencia de canciones por usuario; colaboración multiusuario/versionado no se considera completa.' },
-    { id: 'api-integration', name: 'API e integración', status: 'implemented', layer: 'server', description: 'Existen rutas Next.js para generar, consultar estado y recibir callbacks firmados; la cobertura depende de configuración.' },
-    { id: 'cost-controls', name: 'Cuotas y control de costes', status: 'partial', layer: 'operations', description: 'Hay reserva de cupo y devolución ante fallos; falta medición uniforme de coste real por proveedor y por resultado utilizable.' },
+    { id: 'complete-song', name: 'Canciones completas', status: hasProvider ? 'partial' : 'provider_required', layer: 'provider', description: 'La ruta asíncrona existe; disponibilidad y calidad dependen del proveedor.' },
+    { id: 'text-to-music', name: 'Texto a música', status: hasProvider ? 'partial' : 'provider_required', layer: 'provider', description: 'Generación condicionada por texto; no existe equivalencia universal entre modelos.' },
+    { id: 'singing-voice', name: 'Voces cantadas', status: hasProvider ? 'partial' : 'provider_required', layer: 'provider', description: 'Solo modelos compatibles generan canto real.' },
+    { id: 'multilingual', name: 'Generación multilingüe', status: hasProvider ? 'partial' : 'provider_required', layer: 'provider', description: 'Los idiomas soportados deben validarse por modelo.' },
+    { id: 'lyrics', name: 'Letras', status: 'partial', layer: 'server', description: 'Se admiten letras de usuario; generación automática no es universal.' },
+    { id: 'genre-control', name: 'Control de género', status: 'implemented', layer: 'browser', description: 'Catálogo local de perfiles y arreglos deterministas.' },
+    { id: 'tempo-rhythm', name: 'Tempo y ritmo', status: 'implemented', layer: 'browser', description: 'El compositor local admite BPM; no garantiza BPM exacto en audio remoto.' },
+    { id: 'instrumental', name: 'Instrumentales', status: 'partial', layer: 'browser', description: 'El sintetizador local crea instrumentales; generación avanzada depende de modelo.' },
+    { id: 'stems', name: 'Separación de stems', status: 'not_implemented', layer: 'provider', description: 'No hay separación de stems verificada en la API principal.' },
+    { id: 'remix', name: 'Remix y variaciones', status: 'partial', layer: 'browser', description: 'Hay variaciones locales; remix semántico requiere modelo compatible.' },
+    { id: 'section-edit', name: 'Edición por secciones', status: 'not_implemented', layer: 'provider', description: 'No hay editor no destructivo integrado.' },
+    { id: 'extend-audio', name: 'Extensión de audio', status: 'partial', layer: 'provider', description: 'Solo algunos modelos permiten continuación.' },
+    { id: 'audio-reference', name: 'Audio de referencia', status: 'not_implemented', layer: 'provider', description: 'No hay flujo integral de carga, autorización y conditioning.' },
+    { id: 'exports', name: 'Exportación', status: 'partial', layer: 'server', description: 'Formatos y permanencia dependen del proveedor y storage.' },
+    { id: 'multitrack', name: 'Multipista', status: 'partial', layer: 'browser', description: 'Capas locales no equivalen a un DAW completo.' },
+    { id: 'mastering', name: 'Masterización', status: 'partial', layer: 'browser', description: 'No se certifican LUFS/true peak ni masterización profesional completa.' },
+    { id: 'video-sync', name: 'Sincronización con vídeo', status: 'not_implemented', layer: 'browser', description: 'No existe timeline audiovisual integrado.' },
+    { id: 'soundtrack', name: 'Bandas sonoras', status: 'partial', layer: 'browser', description: 'Hay planificación de estructura; no análisis automático de escenas.' },
+    { id: 'voice-conversion', name: 'Conversión vocal', status: 'not_implemented', layer: 'provider', description: 'No hay adaptador verificado con consentimiento.' },
+    { id: 'midi', name: 'MIDI', status: 'partial', layer: 'browser', description: 'Eventos internos no prueban exportación MIDI estándar.' },
+    { id: 'commercial-rights', name: 'Derechos comerciales', status: 'partial', layer: 'legal', description: 'La licencia efectiva debe vincularse a cada artefacto.' },
+    { id: 'ip-provenance', name: 'Procedencia', status: 'partial', layer: 'legal', description: 'Falta expediente integral de origen, consentimiento y licencia por artefacto.' },
+    { id: 'library-collaboration', name: 'Biblioteca y colaboración', status: 'partial', layer: 'server', description: 'Hay persistencia por usuario; colaboración/versionado no están completos.' },
+    { id: 'api-integration', name: 'API e integración', status: 'partial', layer: 'server', description: 'Hay rutas de generación, estado y callbacks; dependen de configuración y pruebas.' },
+    { id: 'cost-controls', name: 'Costes y cuotas', status: 'partial', layer: 'operations', description: 'Hay reserva/devolución de cupos; falta conciliación uniforme de costes reales.' },
   ]
-
   const count = (status: MusicCapabilityStatus) => features.filter((feature) => feature.status === status).length
   return {
-    schemaVersion: 1,
-    generatedAt: new Date().toISOString(),
-    provider: { configured: hasProvider, selected: provider },
-    summary: {
-      total: features.length,
-      implemented: count('implemented'),
-      partial: count('partial'),
-      providerRequired: count('provider_required'),
-      notImplemented: count('not_implemented'),
-    },
+    schemaVersion: 1 as const, generatedAt: new Date().toISOString(),
+    provider: { configured: hasProvider, selected, reason: provider.supported ? null : provider.reason },
+    summary: { total: features.length, implemented: count('implemented'), partial: count('partial'), providerRequired: count('provider_required'), notImplemented: count('not_implemented') },
     features,
   }
 }
