@@ -31,7 +31,7 @@ class GenerateInput(BaseModel):
     prompt: str = Field(min_length=1, max_length=2000)
     lyrics: str | None = Field(default=None, max_length=4000)
     instrumental: bool = True
-    duration_seconds: int = Field(default=30, ge=5, le=120)
+    duration_seconds: int = Field(default=30, ge=5, le=30)
     title: str | None = Field(default=None, max_length=80)
     genre: str | None = Field(default=None, max_length=60)
     callback_url: HttpUrl

@@ -21,7 +21,7 @@ No guardes valores secretos en Git, variables NEXT_PUBLIC_ ni logs. La URL del s
 - HF_TOKEN: opcional.
 
 ## Contrato
-Next.js envía solicitud autenticada a POST /v1/generate. El servicio valida payload y host de callback y encola una tarea en Redis. El worker genera WAV, lo sube a S3 privado y notifica el callback firmado. La aplicación existente procesa el callback y persiste el resultado. La URL presignada es temporal; el pipeline de almacenamiento de la app debe copiarla a su storage definitivo antes de que expire.
+Next.js envía solicitud autenticada a POST /v1/generate. El servicio valida payload de 5–30 segundos y host de callback, y encola una tarea en Redis. El worker genera WAV, lo sube a S3 privado y notifica el callback firmado. La aplicación existente procesa el callback y persiste el resultado. La URL presignada es temporal; el pipeline de almacenamiento de la app debe copiarla a su storage definitivo antes de que expire.
 
 ## Bloqueos para declarar READY
 1. Provisionar Redis/S3 y secretos en los entornos correctos.

@@ -24,7 +24,7 @@ export class SonicProvider implements MusicProvider {
         body: JSON.stringify({
           prompt: request.prompt, lyrics: request.lyrics,
           instrumental: request.instrumental ?? !request.lyrics,
-          duration_seconds: Math.max(5, Math.min(120, Math.round(request.duration ?? 30))),
+          duration_seconds: Math.max(5, Math.min(30, Math.round(request.duration ?? 30))),
           title: request.title, genre: request.genre, callback_url: request.callbackUrl,
         }),
         cache: 'no-store', signal: controller.signal,

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import threading
 from pathlib import Path
 
 import boto3
@@ -11,6 +12,24 @@ import soundfile as sf
 import torch
 from botocore.config import Config
 from transformers import AutoProcessor, MusicgenForConditionalGeneration
+
+_MODEL_LOCK = threading.Lock()
+_MODEL_ID: str | None = None
+_PROCESSOR = None
+_MODEL = None
+_DEVICE: str | None = None
+
+
+def _load_model(model_id: str):
+    global _MODEL_ID, _PROCESSOR, _MODEL, _DEVICE
+    with _MODEL_LOCK:
+        if _MODEL_ID == model_id and _PROCESSOR is not None and _MODEL is not None and _DEVICE is not None:
+            return _PROCESSOR, _MODEL, _DEVICE
+        device = 'cuda' if torch.cuda.is_available() else 'cpu'
+        processor = AutoProcessor.from_pretrained(model_id, token=os.environ.get('HF_TOKEN') or None)
+        model = MusicgenForConditionalGeneration.from_pretrained(model_id, token=os.environ.get('HF_TOKEN') or None).to(device)
+        _MODEL_ID, _PROCESSOR, _MODEL, _DEVICE = model_id, processor, model, device
+        return processor, model, device
 
 
 def _callback(url: str, payload: dict) -> None:
@@ -23,9 +42,7 @@ def run_generation(payload: dict) -> dict:
     task_id = payload["task_id"]
     try:
         model_id = os.environ.get("TAMV_SONIC_MUSICGEN_MODEL", "facebook/musicgen-small")
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        processor = AutoProcessor.from_pretrained(model_id, token=os.environ.get("HF_TOKEN") or None)
-        model = MusicgenForConditionalGeneration.from_pretrained(model_id, token=os.environ.get("HF_TOKEN") or None).to(device)
+        processor, model, device = _load_model(model_id)
         inputs = processor(text=[payload["prompt"][:2000]], padding=True, return_tensors="pt")
         inputs = {key: value.to(device) if hasattr(value, "to") else value for key, value in inputs.items()}
         max_new_tokens = min(1500, max(128, int(payload["duration_seconds"] * 50)))

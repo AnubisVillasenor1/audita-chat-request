@@ -1,6 +1,6 @@
 # TAMV Sonic Engine — worker de generación
 
-Servicio independiente para generación musical asíncrona. La API Next.js llama al servicio con token interno; el worker procesa tareas desde Redis/RQ, genera audio con Transformers/MusicGen, sube el artefacto a un bucket S3 privado y notifica el callback firmado de Play & Go.
+Servicio independiente para generación musical asíncrona. La API Next.js llama al servicio con token interno; el worker procesa tareas desde Redis/RQ, genera clips de 5–30 segundos con Transformers/MusicGen, sube el artefacto a un bucket S3 privado y notifica el callback firmado de Play & Go.
 
 ## Componentes
 - FastAPI: /health, /v1/backends y POST /v1/generate.

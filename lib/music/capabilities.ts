@@ -75,7 +75,7 @@ export const MUSIC_PROVIDER_CAPABILITIES: Record<MusicProviderId, ProviderDefini
     id: 'sonic', label: 'TAMV Sonic Engine', mode: 'async',
     config: { required: ['TAMV_SONIC_ENGINE_URL', 'TAMV_SONIC_ENGINE_TOKEN'] },
     operations: { callback: true, vocals: 'no', instrumental: 'yes', textToMusic: 'yes' },
-    durationSeconds: { configurable: true, min: 5, max: 120 }, outputFormats: ['wav'],
+    durationSeconds: { configurable: true, min: 5, max: 30 }, outputFormats: ['wav'],
     rights: musicGenRights,
     limitations: ['El adaptador inicial ejecuta Transformers/MusicGen; no implica integración de AudioCraft, Stable Audio, Diffusers o Magenta.', 'Redis, worker y S3 privado deben estar operativos.', 'El callback necesita GENERATOR_CALLBACK_SECRET y host allowlisted.'],
   },
