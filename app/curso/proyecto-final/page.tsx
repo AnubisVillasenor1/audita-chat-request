@@ -55,7 +55,7 @@ export default function ProyectoFinalPage() {
           <h2 className="pg-section-title">Evaluación y constancia</h2>
           <p className="pg-lede mt-3">
             La evaluación del curso combina el proyecto final y tus entregas por lección (progreso e insignias).
-            La plataforma dispone de un endpoint de examen de {COURSE_FRAMEWORK.exam.questions} preguntas con registro sujeto a Supabase y sus migraciones. Si se emite una constancia interna, no equivale a un título oficial ni a una acreditación externa.
+            La plataforma dispone de un endpoint de examen de {COURSE_FRAMEWORK.exam.questions} preguntas con registro en la base de datos de la plataforma. Si se emite una constancia interna, no equivale a un título oficial ni a una acreditación externa.
             No prometemos un PDF descargable ni una experiencia completa en siete idiomas hasta verificar esos flujos de extremo a extremo.
           </p>
         </section>

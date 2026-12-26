@@ -7,9 +7,11 @@ import {
   validateAdvancedAudioAnswers,
 } from '@/lib/advanced-audio-exam'
 import { ADVANCED_AUDIO_ASSESSMENT, ADVANCED_AUDIO_MODULE_IDS, isAdvancedAudioModuleId } from '@/lib/advanced-audio-curriculum'
+import { getRequestUser } from '@/lib/auth-session'
+import { db } from '@/lib/db'
+import { examAttempts } from '@/lib/db/schema'
 import { enforcePolicy } from '@/lib/rate-limit'
 import { readBoundedJson } from '@/lib/http/read-body'
-import { createClient } from '@/lib/supabase/server'
 
 export const runtime = 'nodejs'
 const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store' } as const
@@ -74,33 +76,25 @@ export async function POST(request: Request) {
   let recorded = false
   let recordingMessage = 'Resultado calculado; inicia sesión para intentar guardar el resultado en tu perfil.'
   try {
-    const supabase = await createClient()
-    if (supabase) {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (user) {
-        const { error } = await supabase.from('exam_attempts').insert({
-          user_id: user.id,
-          score: grading.score,
-          passed: grading.passed,
-          answers: {
-            assessment_id: 'advanced-audio-' + moduleId,
-            answers,
-            mastery: grading.mastery,
-            evaluated_at: new Date().toISOString(),
-          },
-        })
-        if (!error) {
-          recorded = true
-          recordingMessage = 'Resultado guardado en el historial de evaluaciones.'
-        } else {
-          recordingMessage = 'Resultado calculado, pero no pudo guardarse. Se puede conservar el reporte local.'
-          console.error('[advanced-audio-exam] no se pudo guardar el intento:', error.message)
-        }
-      }
+    const user = await getRequestUser(request)
+    if (user) {
+      await db.insert(examAttempts).values({
+        userId: user.id,
+        score: grading.score,
+        passed: grading.passed,
+        answers: {
+          assessment_id: 'advanced-audio-' + moduleId,
+          answers,
+          mastery: grading.mastery,
+          evaluated_at: new Date().toISOString(),
+        },
+      })
+      recorded = true
+      recordingMessage = 'Resultado guardado en el historial de evaluaciones.'
     }
   } catch (error) {
-    recordingMessage = 'Resultado calculado, pero el almacenamiento no estuvo disponible.'
-    console.error('[advanced-audio-exam] almacenamiento no disponible:', error instanceof Error ? error.message : 'error')
+    recordingMessage = 'Resultado calculado, pero no pudo guardarse. Se puede conservar el reporte local.'
+    console.error('[advanced-audio-exam] no se pudo guardar el intento:', error instanceof Error ? error.message : 'error')
   }
 
   return NextResponse.json({

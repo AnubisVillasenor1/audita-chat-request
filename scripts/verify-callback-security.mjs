@@ -53,18 +53,21 @@ const checks = [
   ],
   [
     'la canción del callback con query procede de la firma, no del cuerpo',
-    files.unifiedCallback.includes('const authorizedSongId = queryOk ? querySongId : null') &&
-      files.unifiedCallback.includes('songId: authorizedSongId'),
+    files.unifiedCallback.includes('const songId = queryOk ? querySongId : null') &&
+      files.unifiedCallback.includes('eq(songs.id, songId!)') &&
+      !/payload\.(?:songId|song_id)\b/.test(files.unifiedCallback),
   ],
   [
     'el callback de suno verifica firma antes de escribir',
     /const signatureReason = await verifyCallbackSignature/.test(files.sunoCallback) &&
-      files.sunoCallback.indexOf('verifyCallbackSignature') < files.sunoCallback.indexOf('applyResult('),
+      files.sunoCallback.indexOf('verifyCallbackSignature') < files.sunoCallback.indexOf('.update(songs)'),
   ],
   [
-    'el nonce se consume sólo después de aplicar el resultado terminal',
-    /const ticket = await consumeCallbackTicket/.test(files.sunoCallback) &&
-      /if \(result === 'db_error'\)/.test(files.sunoCallback),
+    'el nonce se consume en la misma transacción que aplica el resultado terminal',
+    files.sunoCallback.includes('db.transaction(async (tx)') &&
+      /await tx\.update\(generationCallbackTickets\)\.set\(\{ consumedAt: new Date\(\) \}\)/.test(files.sunoCallback) &&
+      files.sunoCallback.includes('await tx.update(songs)') &&
+      files.sunoCallback.includes('if (!ticket.length)'),
   ],
   [
     'la base registra el ticket con caducidad y consumo',

@@ -4,8 +4,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { callLicenseService } from '@/lib/licensing/license-service'
 import { enforcePolicy } from '@/lib/rate-limit'
-import { createClient } from '@/lib/supabase/server'
-import { SUPABASE_NOT_CONFIGURED } from '@/lib/supabase/config'
+import { getRequestUser } from '@/lib/auth-session'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -16,9 +15,7 @@ const activationSchema = z.object({
 const DEVICE_COOKIE = 'tamv-license-device'
 
 export async function POST(request: Request) {
-  const supabase = await createClient()
-  if (!supabase) return NextResponse.json({ error: SUPABASE_NOT_CONFIGURED }, { status: 503 })
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getRequestUser(request)
   if (!user) return NextResponse.json({ error: 'Inicia sesión para activar una licencia.' }, { status: 401 })
   const limited = await enforcePolicy(request, 'licensing.activate', 'Has solicitado varias activaciones. Espera antes de intentarlo otra vez.', {}, user.id)
   if (limited) return limited

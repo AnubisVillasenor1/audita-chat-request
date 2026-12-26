@@ -17,7 +17,7 @@ export async function signWithVault(payload: string) {
   }
   const result = await response.json() as TransitSignResponse
   const vaultSignature = result.data?.signature
-  const match = vaultSignature?.match(/^vault:v\\d+:([A-Za-z0-9+/=_-]+)$/)
+  const match = vaultSignature?.match(/^vault:v\d+:([A-Za-z0-9+/=_-]+)$/)
   const encodedSignature = match?.[1]
   if (!encodedSignature || !Number.isInteger(result.data?.key_version)) throw new Error('Vault Transit returned an invalid Ed25519 signature')
   const signature = Buffer.from(encodedSignature.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('base64url')

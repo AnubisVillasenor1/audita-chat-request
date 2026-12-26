@@ -21,6 +21,8 @@ export interface GenerateMusicRequest {
   callbackUrl?: string
   title?: string
   genre?: string
+  /** Cuenta dueña del audio; los proveedores síncronos la usan para guardar en almacenamiento privado. */
+  ownerId?: string
 }
 
 export interface MusicTask {
@@ -41,6 +43,8 @@ export interface ProviderGenerateResult {
   model?: string
   /** Solo proveedores síncronos (Hugging Face): audio ya disponible. */
   audioUrl?: string
+  /** Clave privada en el almacenamiento propio para volver a firmar el audio. */
+  storagePath?: string
   status?: MusicTaskStatus
 }
 

@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
  *
  * La única fuente es `GET /api/progress`, que responde
  * `{ completed: [{ lessonId, at }], badges: [{ code, earnedAt }], total }`
- * y `401` sin sesión o `503` sin Supabase configurado. Ningún valor de esa
+ * y `401` sin sesión o `503` si la base de datos no está disponible. Ningún valor de esa
  * respuesta es obligatorio para pintar la pantalla: sin sesión se muestra 0 y
  * la invitación a entrar, nunca una página rota.
  */

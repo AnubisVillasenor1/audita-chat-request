@@ -10,7 +10,7 @@ import {
   isAdvancedAudioModuleId,
   type AdvancedAudioModuleId,
 } from '@/lib/advanced-audio-curriculum'
-import { createClient } from '@/lib/supabase/server'
+import { getRequestUser } from '@/lib/auth-session'
 import { readBoundedJson } from '@/lib/http/read-body'
 import { enforcePolicy } from '@/lib/rate-limit'
 import { authorizeFeatureForUser, featureGateMessage } from '@/lib/licensing/feature-gate'
@@ -89,9 +89,7 @@ function parseEvaluation(raw: string, moduleId: AdvancedAudioModuleId): Evaluati
 
 /** The evaluator reviews a text summary only; it does not listen to audio or inspect files. */
 export async function POST(request: Request) {
-  const authClient = await createClient()
-  if (!authClient) return NextResponse.json({ error: 'La evaluación con IA requiere iniciar sesión en un entorno con Supabase configurado.', code: 'auth_not_configured' }, { status: 503, headers: PRIVATE_HEADERS })
-  const { data: { user } } = await authClient.auth.getUser()
+  const user = await getRequestUser(request)
   if (!user) return NextResponse.json({ error: 'Inicia sesión para solicitar retroalimentación asistida por IA.', code: 'unauthorized' }, { status: 401, headers: PRIVATE_HEADERS })
 
   const rateLimitResponse = await enforcePolicy(

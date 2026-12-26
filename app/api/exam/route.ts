@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server'
 import { randomBytes } from 'crypto'
 
+import { getRequestUser } from '@/lib/auth-session'
+import { db } from '@/lib/db'
+import { certificates, examAttempts } from '@/lib/db/schema'
 import { EXAM_QUESTIONS, EXAM_PASS_PERCENT, examPublicQuestions, gradeExam } from '@/lib/exam'
 import { enforcePolicy } from '@/lib/rate-limit'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { SUPABASE_NOT_CONFIGURED } from '@/lib/supabase/config'
-import { createClient } from '@/lib/supabase/server'
 
 export const runtime = 'nodejs'
 
@@ -17,7 +17,7 @@ const QUESTION_IDS = new Set(EXAM_QUESTIONS.map((question) => question.id))
  *
  * GET → preguntas públicas sin clave.
  * POST → autentica al estudiante, valida las respuestas contra el catálogo
- * del servidor, califica con la clave privada y escribe con service_role.
+ * del servidor, califica con la clave privada y escribe en Neon con Drizzle.
  * La identidad jamás se toma del cuerpo del cliente.
  */
 export async function GET() {
@@ -28,17 +28,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient()
-  if (!supabase) {
-    return NextResponse.json(
-      { error: SUPABASE_NOT_CONFIGURED, code: 'not_configured' },
-      { status: 503, headers: PRIVATE_HEADERS },
-    )
-  }
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getRequestUser(request)
   if (!user) {
     return NextResponse.json(
       { error: 'Inicia sesión para presentar el examen.', code: 'unauthorized' },
@@ -128,24 +118,18 @@ export async function POST(request: Request) {
   // La clave nunca sale del servidor y la puntuación no se acepta del cliente.
   const { score, passed, correct } = gradeExam(answers)
 
-  // Los intentos y las constancias solo se escriben desde servidor.
-  // La sesión anterior determina user.id; el cliente no puede elegir el dueño.
-  const admin = createAdminClient()
-  if (!admin) {
-    return NextResponse.json(
-      { error: 'El registro seguro del examen no está configurado.', code: 'writer_not_configured' },
-      { status: 503, headers: PRIVATE_HEADERS },
-    )
-  }
-
-  const { data: attempt, error: attemptError } = await admin
-    .from('exam_attempts')
-    .insert({ user_id: user.id, score, passed, answers })
-    .select('id')
-    .single()
-
-  if (attemptError || !attempt) {
-    console.error('[exam] intento no guardado', attemptError?.message)
+  // Los intentos y las constancias se escriben solo desde el servidor.
+  // La sesión verificada determina user.id; el cliente no puede elegir el dueño.
+  let attemptId: string
+  try {
+    const [attempt] = await db
+      .insert(examAttempts)
+      .values({ userId: user.id, score, passed, answers })
+      .returning({ id: examAttempts.id })
+    if (!attempt) throw new Error('exam attempt insert returned no row')
+    attemptId = attempt.id
+  } catch (error) {
+    console.error('[exam] intento no guardado', error instanceof Error ? error.message : String(error))
     return NextResponse.json(
       { error: 'No pudimos registrar tu examen.', code: 'write_failed' },
       { status: 500, headers: PRIVATE_HEADERS },
@@ -156,14 +140,11 @@ export async function POST(request: Request) {
   if (passed) {
     // 128 bits aleatorios; el código no es secuencial ni permite enumerar constancias.
     const candidateCode = randomBytes(16).toString('hex').toUpperCase()
-    const { error: certError } = await admin
-      .from('certificates')
-      .insert({ user_id: user.id, code: candidateCode, exam_attempt_id: attempt.id })
-
-    if (certError) {
-      console.error('[exam] constancia no emitida', certError.message)
-    } else {
+    try {
+      await db.insert(certificates).values({ userId: user.id, code: candidateCode, examAttemptId: attemptId })
       certificateCode = candidateCode
+    } catch (error) {
+      console.error('[exam] constancia no emitida', error instanceof Error ? error.message : String(error))
     }
   }
 

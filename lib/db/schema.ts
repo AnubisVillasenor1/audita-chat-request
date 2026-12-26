@@ -1,10 +1,12 @@
 import {
+  bigint,
   boolean,
   date,
   integer,
   jsonb,
   numeric,
   pgTable,
+  real,
   text,
   timestamp,
   uuid,
@@ -89,6 +91,88 @@ export const entitlements = pgTable('entitlements', {
   updatedAt: updatedAt('updated_at'),
 })
 
+export const audioGenerationTasks = pgTable('audio_generation_tasks', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  taskId: uuid('task_id').notNull().unique(),
+  userId: text('user_id').notNull(),
+  federationId: text('federation_id').notNull().default('FED-01'),
+  idempotencyKey: uuid('idempotency_key').notNull(),
+  prompt: text('prompt').notNull(),
+  mode: text('mode').notNull().default('instrumental'),
+  status: text('status').notNull().default('queued'),
+  progress: integer('progress').notNull().default(0),
+  parameters: jsonb('parameters').notNull().default({}),
+  audioObjectKey: text('audio_object_key'),
+  audioBucket: text('audio_bucket'),
+  audioMimeType: text('audio_mime_type'),
+  byteSize: bigint('byte_size', { mode: 'number' }),
+  durationSeconds: numeric('duration_seconds'),
+  sampleRate: integer('sample_rate'),
+  contentHash: text('content_hash'),
+  spectralMetadata: jsonb('spectral_metadata'),
+  errorMessage: text('error_message'),
+  quotaRefunded: boolean('quota_refunded').notNull().default(false),
+  createdAt: createdAt('created_at'),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+})
+
+export const voiceProfiles = pgTable('voice_profiles', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull(),
+  federationId: text('federation_id').notNull().default('FED-01'),
+  name: text('name').notNull(),
+  description: text('description'),
+  language: text('language').notNull(),
+  baseVoiceId: text('base_voice_id').notNull(),
+  characteristics: jsonb('characteristics').notNull().default({}),
+  isConsented: boolean('is_consented').notNull().default(false),
+  consentVersion: text('consent_version'),
+  consentedAt: timestamp('consented_at', { withTimezone: true }),
+  status: text('status').notNull().default('active'),
+  createdAt: createdAt('created_at'),
+  updatedAt: updatedAt('updated_at'),
+})
+
+export const voiceGenerations = pgTable('voice_generations', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  taskId: uuid('task_id').notNull().unique(),
+  voiceProfileId: uuid('voice_profile_id').notNull(),
+  userId: text('user_id').notNull(),
+  federationId: text('federation_id').notNull().default('FED-01'),
+  text: text('text').notNull(),
+  language: text('language').notNull(),
+  status: text('status').notNull().default('processing'),
+  progress: integer('progress').notNull().default(0),
+  parameters: jsonb('parameters').notNull().default({}),
+  audioBucket: text('audio_bucket'),
+  audioObjectKey: text('audio_object_key'),
+  audioMimeType: text('audio_mime_type'),
+  contentHash: text('content_hash'),
+  errorMessage: text('error_message'),
+  idempotencyKey: uuid('idempotency_key').notNull(),
+  byteSize: bigint('byte_size', { mode: 'number' }),
+  createdAt: createdAt('created_at'),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+})
+
+export const voiceConsents = pgTable('voice_consents', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull(),
+  voiceProfileId: uuid('voice_profile_id').notNull(),
+  consentType: text('consent_type').notNull(),
+  consentText: text('consent_text').notNull(),
+  consentVersion: text('consent_version').notNull(),
+  acceptedAt: createdAt('accepted_at'),
+})
+
+export const generationCallbackTickets = pgTable('generation_callback_tickets', {
+  nonce: text('nonce').primaryKey(),
+  songId: uuid('song_id').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  consumedAt: timestamp('consumed_at', { withTimezone: true }),
+})
+
 export const songs = pgTable('songs', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: text('user_id').notNull(),
@@ -113,4 +197,68 @@ export const songs = pgTable('songs', {
   analyzedAt: timestamp('analyzed_at', { withTimezone: true }),
   createdAt: createdAt('created_at'),
   updatedAt: updatedAt('updated_at'),
+})
+
+export const examAttempts = pgTable('exam_attempts', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull(),
+  score: integer('score').notNull(),
+  passed: boolean('passed').notNull(),
+  answers: jsonb('answers').notNull().default({}),
+  createdAt: createdAt('created_at'),
+})
+
+export const certificates = pgTable('certificates', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull(),
+  code: text('code').notNull().unique(),
+  examAttemptId: uuid('exam_attempt_id').references(() => examAttempts.id, { onDelete: 'set null' }),
+  issuedAt: createdAt('issued_at'),
+})
+
+export const creatorProfiles = pgTable('creator_profiles', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull().unique(),
+  federationId: text('federation_id').notNull().default('FED-01'),
+  stage: text('stage').notNull().default('explorer'),
+  primaryGoal: text('primary_goal'),
+  genre: text('genre'),
+  skills: jsonb('skills').notNull().default([]),
+  availableHoursPerWeek: integer('available_hours_per_week'),
+  budgetLevel: text('budget_level'),
+  audienceSize: integer('audience_size').notNull().default(0),
+  monetizationInterest: jsonb('monetization_interest').notNull().default([]),
+  onboardingGoal: text('onboarding_goal'),
+  experienceLevel: text('experience_level'),
+  createdAt: createdAt('created_at'),
+  updatedAt: updatedAt('updated_at'),
+})
+
+export const growthPlans = pgTable('growth_plans', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull(),
+  creatorProfileId: uuid('creator_profile_id').notNull().references(() => creatorProfiles.id, { onDelete: 'cascade' }),
+  horizonDays: integer('horizon_days').notNull(),
+  focusArea: text('focus_area').notNull(),
+  status: text('status').notNull().default('active'),
+  plan: jsonb('plan').notNull(),
+  aiSummary: text('ai_summary'),
+  createdAt: createdAt('created_at'),
+  updatedAt: updatedAt('updated_at'),
+})
+
+export const monetizationOpportunities = pgTable('monetization_opportunities', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull(),
+  creatorProfileId: uuid('creator_profile_id').notNull().references(() => creatorProfiles.id, { onDelete: 'cascade' }),
+  category: text('category').notNull(),
+  title: text('title').notNull(),
+  description: text('description').notNull(),
+  difficulty: text('difficulty').notNull(),
+  timeToFirstResult: text('time_to_first_result'),
+  requiredAssets: jsonb('required_assets').notNull().default([]),
+  recommendedActions: jsonb('recommended_actions').notNull().default([]),
+  fitScore: real('fit_score').notNull().default(0),
+  status: text('status').notNull().default('suggested'),
+  createdAt: createdAt('created_at'),
 })

@@ -4,8 +4,10 @@ import { ArrowLeft } from 'lucide-react'
 
 import { AccountTabs } from '@/components/account/account-tabs'
 import { VoiceIdentityWorkspace } from '@/components/voice-identity-workspace'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
+import { getCurrentUser } from '@/lib/auth-session'
+import { db } from '@/lib/db'
+import { voiceProfiles } from '@/lib/db/schema'
+import { desc, eq } from 'drizzle-orm'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,20 +27,12 @@ type VoiceProfile = {
 }
 
 export default async function VoicePage() {
-  const supabase = await createClient()
-  const { data: { user } } = (await supabase?.auth.getUser()) ?? { data: { user: null } }
+  const user = await getCurrentUser()
   let profiles: VoiceProfile[] = []
   if (user) {
-    const admin = createAdminClient()
-    if (admin) {
-      const { data } = await admin
-        .from('voice_profiles')
-        .select('id,name,description,language,status,is_consented,created_at')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
-        .limit(20)
-      profiles = (data ?? []) as VoiceProfile[]
-    }
+    const rows = await db.select({ id: voiceProfiles.id, name: voiceProfiles.name, description: voiceProfiles.description, language: voiceProfiles.language, status: voiceProfiles.status, isConsented: voiceProfiles.isConsented, createdAt: voiceProfiles.createdAt })
+      .from(voiceProfiles).where(eq(voiceProfiles.userId, user.id)).orderBy(desc(voiceProfiles.createdAt)).limit(20)
+    profiles = rows.map((profile) => ({ ...profile, is_consented: profile.isConsented, created_at: profile.createdAt.toISOString() }))
   }
 
   return <main className="pg-shell min-h-screen" style={{ background: 'var(--pg-bg)' }}>

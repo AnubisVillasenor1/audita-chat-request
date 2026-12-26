@@ -8,8 +8,7 @@ const envSchema = z.object({
   TAMV_LICENSE_KEY_ID: z.string().min(1).max(128).optional(),
   TAMV_LICENSE_ISSUER: z.string().url(),
   LICENSE_SERVICE_INTERNAL_TOKEN: z.string().min(24),
-  SUPABASE_URL: z.string().url(),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
+  DATABASE_URL: z.string().min(1),
 })
 
 const parsed = envSchema.safeParse(process.env)
@@ -25,8 +24,7 @@ export const config = {
   keyId: parsed.data.TAMV_LICENSE_KEY_ID ?? parsed.data.VAULT_TRANSIT_KEY,
   issuer: parsed.data.TAMV_LICENSE_ISSUER,
   internalToken: parsed.data.LICENSE_SERVICE_INTERNAL_TOKEN,
-  supabaseUrl: parsed.data.SUPABASE_URL,
-  serviceRoleKey: parsed.data.SUPABASE_SERVICE_ROLE_KEY,
+  databaseUrl: parsed.data.DATABASE_URL,
   licenseTtlSeconds: 60 * 60 * 24 * 30,
   offlineMaxSeconds: 60 * 60 * 24 * 7,
   offlineGraceSeconds: 60 * 60 * 24,

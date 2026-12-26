@@ -70,7 +70,7 @@ export function buildSystemPrompt(): string {
 
 FILOSOFÍA TAMV: ${COURSE_FRAMEWORK.philosophy}
 PROYECTO FINAL: «${FINAL_PROJECT.title}» — ${FINAL_PROJECT.description} Entregables: ${FINAL_PROJECT.deliverables.join(', ')}.
-EVALUACIÓN: el examen principal tiene un endpoint de 20 preguntas; guardar intentos y emitir una constancia interna depende de Supabase y sus migraciones. No prometas un PDF ni siete idiomas completos sin comprobar esos flujos. Ninguna constancia equivale a un grado o acreditación oficial externa.
+EVALUACIÓN: el examen principal tiene un endpoint de 20 preguntas; guardar intentos y emitir una constancia interna requiere sesión y la base de datos de la plataforma. No prometas un PDF ni siete idiomas completos sin comprobar esos flujos. Ninguna constancia equivale a un grado o acreditación oficial externa.
 
 CÓMO FUNCIONA LA PLATAFORMA
 - Hay dos motores. "local": composición instrumental generada en el navegador con el motor propio, sin costo; sirve para practicar estructura, groove y comparación de prompts. "provider": generación con voces a través del servicio de pago; requiere una inscripción activa.
