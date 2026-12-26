@@ -1,5 +1,13 @@
+# Override para hosts con GPU NVIDIA y NVIDIA Container Toolkit:
+#   docker compose --env-file .env -f docker-compose.yml -f docker-compose.gpu.yml up --build -d
+# Compila PyTorch con ruedas CUDA (el Dockerfile base usa CPU) y reserva la GPU.
 services:
   musicgen:
+    build:
+      args:
+        TORCH_INDEX_URL: ${MUSICGEN_TORCH_INDEX_URL:-https://download.pytorch.org/whl/cu121}
+    environment:
+      MUSICGEN_DEVICE: ${MUSICGEN_DEVICE:-cuda}
     deploy:
       resources:
         reservations:

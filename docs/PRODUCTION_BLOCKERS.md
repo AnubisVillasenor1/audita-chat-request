@@ -153,6 +153,9 @@ Checklist antes de prometer estas capacidades en producción:
       proxy autenticado.
 - [ ] MusicGen-small es CC-BY-NC-4.0: el registro de derechos lo marca como uso
       comercial restringido; no prometer uso comercial sin cambiar de pesos.
+- [ ] Para producción, host con GPU NVIDIA y `docker-compose.gpu.yml`: confirmar
+      en `/healthz` de MusicGen `device: cuda`, `cudaAvailable: true` y medir una
+      generación de 30 s; el compose CPU sólo sirve para pruebas.
 - [ ] Demucs y sus pesos son MIT; los stems heredan la licencia del audio de
       entrada. Sólo WAV, ≤ 25 MB y ≤ 120 s por petición.
 - [ ] Repetir `BASE_URL=https://<staging> node scripts/staging-e2e.mjs` con dos

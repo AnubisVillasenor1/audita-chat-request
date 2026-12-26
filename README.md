@@ -131,6 +131,13 @@ GPU). La app la llama por la red privada con `STEM_SEPARATION_URL` y
 licencia. Sin esas variables, `/api/capabilities` lo declara no disponible y el
 botón «Separar en stems» queda desactivado.
 
+MusicGen admite GPU NVIDIA: `ops/audio-core/docker-compose.gpu.yml` compila
+PyTorch con ruedas CUDA, reserva la GPU y fija `MUSICGEN_DEVICE=cuda` (si no hay
+CUDA, el servicio avisa y usa CPU). `MUSICGEN_DTYPE` elige `fp32` (por defecto),
+`bf16` o `fp16`; la inferencia se serializa para no agotar la VRAM.
+`GET /healthz` del servicio declara `device`, `precision`, `cudaAvailable` y
+`deviceName`. Detalles en [ops/audio-core/README.md](ops/audio-core/README.md#nvidia-gpu).
+
 ```bash
 # Servicios (en producción: docker compose de ops/audio-core, que ya incluye stems)
 cd services/stems && STEMS_INTERNAL_TOKEN="$(openssl rand -hex 32)" \

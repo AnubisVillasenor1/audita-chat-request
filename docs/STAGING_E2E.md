@@ -128,7 +128,10 @@ BASE_URL=https://<staging> node scripts/staging-e2e.mjs
 - **Proveedores de pago reales** (Replicate/fal/Suno): sus callbacks nativos y
   firmas de webhook no se validaron contra sus servicios.
 - **GPU**: los tiempos de CPU son válidos para pruebas; producción con audio de
-  15–30 s y concurrencia necesita GPU (los compose ya incluyen `docker-compose.gpu.yml`).
+  15–30 s necesita GPU. El soporte GPU está implementado (imagen CUDA con
+  `docker-compose.gpu.yml`, `MUSICGEN_DEVICE`/`MUSICGEN_DTYPE`, inferencia
+  serializada y diagnóstico en `/healthz`), pero falta verificarlo en un host
+  real con NVIDIA; allí aún no se han medido tiempos.
 - **Rate limit distribuido**: aquí se usó el limitador en memoria de desarrollo;
   producción exige `KV_REST_API_URL`/`KV_REST_API_TOKEN`.
 

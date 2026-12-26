@@ -24,9 +24,52 @@ stack below includes it on the internal network as `stems:8090`.
 2. Copy `.env.example` to `.env` and replace every example value with unique secrets.
 3. Start MinIO, then run the one-time bootstrap with `docker compose --profile bootstrap --env-file .env -f docker-compose.yml run --rm minio-bootstrap`. It creates the private bucket (`song-audio`) and a worker identity scoped only to that bucket. Do not use MinIO root credentials for the worker.
 4. Set `AUDIO_QUEUE_GATEWAY_URL`, `GATEWAY_INTERNAL_TOKEN`, `STEM_SEPARATION_URL` and `STEM_SEPARATION_TOKEN` in the Next.js deployment. The gateway and stems URLs must be reachable privately from the web runtime; never expose port 8080 or 8090 publicly without a private network or authenticated reverse proxy.
-5. Build/start with `docker compose --env-file .env -f docker-compose.yml up --build -d` from this directory. For an NVIDIA GPU host with the NVIDIA Container Toolkit installed, include `-f docker-compose.gpu.yml` in the Compose command. CPU may be extremely slow. `S3_PUBLIC_ENDPOINT` must be an HTTPS endpoint that routes to the same MinIO bucket and preserves signed request paths/headers.
+5. Build/start with `docker compose --env-file .env -f docker-compose.yml up --build -d` from this directory. For an NVIDIA GPU host with the NVIDIA Container Toolkit installed, add `-f docker-compose.gpu.yml` (see [NVIDIA GPU](#nvidia-gpu)). CPU may be extremely slow. `S3_PUBLIC_ENDPOINT` must be an HTTPS endpoint that routes to the same MinIO bucket and preserves signed request paths/headers.
 6. Verify `/healthz` on the gateway, `/healthz` on MusicGen from the internal network, worker metrics at port 9101 and Prometheus at localhost:9090.
 7. Smoke-test using a staging Supabase project and a test account. Confirm queue completion, private object, task owner isolation, signed URL expiry, hash and actual playback before enabling production traffic.
+
+### NVIDIA GPU
+
+The base image installs CPU-only PyTorch wheels; reserving a GPU alone does not
+enable CUDA. `docker-compose.gpu.yml` builds the MusicGen image with CUDA wheels
+(`TORCH_INDEX_URL`, `cu121` for PyTorch 2.5.1 by default), reserves all NVIDIA
+GPUs for the `musicgen` service and sets `MUSICGEN_DEVICE=cuda`.
+
+Requirements on the host:
+
+- NVIDIA driver working on the host (`nvidia-smi`).
+- NVIDIA Container Toolkit configured as a Docker runtime (`docker run --rm --gpus all nvidia/cuda:12.1.0-base-ubuntu22.04 nvidia-smi` succeeds).
+- Docker Compose v2.
+
+Build and start (always with `--build`: CPU and GPU images differ):
+
+```bash
+docker compose --env-file .env -f docker-compose.yml -f docker-compose.gpu.yml up --build -d
+```
+
+Check from the internal network:
+
+```bash
+docker compose --env-file .env -f docker-compose.yml -f docker-compose.gpu.yml exec gateway-worker \
+  node -e "fetch('http://musicgen:8001/healthz').then(r=>r.json()).then(console.log)"
+```
+
+Expected: `"device": "cuda"`, `"cudaAvailable": true`, `"cudaBuild": "12.1"` (or
+the matching CUDA version), `"deviceName": "..."` and `"precision": "fp32"`.
+If `device` is `cpu` while `cudaAvailable` is `false`, the container is still
+the CPU image or the NVIDIA runtime is not reaching it; the MusicGen log shows
+the fallback warning. `/healthz` never exposes secrets.
+
+| Variable | Default | Use |
+|---|---|---|
+| `MUSICGEN_DEVICE` | `auto` (`cuda` in the GPU override) | `auto`, `cpu`, `cuda` or `cuda:N`. An unavailable or invalid device falls back to CPU with a warning. |
+| `MUSICGEN_DTYPE` | `auto` (`fp32`) | `fp32/fp16/bf16`. `bf16`/`fp16` reduce VRAM and speed up generation, but `fp16` can produce NaNs on some GPUs: validate audio quality before production. On CPU precision is always `fp32`. |
+| `MUSICGEN_TORCH_INDEX_URL` | `https://download.pytorch.org/whl/cu121` (GPU override only) | PyTorch wheel index for the CUDA build; change it if the host driver requires another CUDA build. |
+
+Operational notes: inference is serialized inside the process (one generation
+at a time) so concurrent requests do not exhaust VRAM; keep `--workers 1` or
+give each worker its own GPU. On CPU, 5 s of audio took ~24 s in the staging
+run; GPU timings have not been measured yet in a real NVIDIA host.
 
 ## Important operational limits
 

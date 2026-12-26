@@ -2,11 +2,16 @@
 # validate them before commercial use.
 FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HF_HOME=/models/huggingface
+# Ruedas CPU por defecto. Para GPU NVIDIA se pasa el índice CUDA, por ejemplo
+#   --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu121
+# (lo hace ops/audio-core/docker-compose.gpu.yml). Las ruedas CUDA incluyen el
+# runtime de CUDA; el host sólo necesita el driver NVIDIA y el NVIDIA Container Toolkit.
+ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends libsndfile1 && rm -rf /var/lib/apt/lists/*
 COPY services/audiocore/requirements-musicgen.txt ./requirements.txt
 RUN pip install --upgrade pip \
-    && pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchaudio==2.5.1 \
+    && pip install --index-url "${TORCH_INDEX_URL}" torch==2.5.1 torchaudio==2.5.1 \
     && pip install -r requirements.txt
 COPY services/audiocore/musicgen_service.py ./musicgen_service.py
 RUN useradd --system --uid 10001 musicgen && mkdir -p /models && chown -R musicgen:musicgen /app /models
