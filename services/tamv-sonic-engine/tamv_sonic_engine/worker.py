@@ -76,7 +76,12 @@ def run_generation(payload: dict) -> dict:
             client.upload_file(str(file_path), bucket, key, ExtraArgs={"ContentType": "audio/wav"})
         audio_url = presign_client.generate_presigned_url("get_object", Params={"Bucket": bucket, "Key": key}, ExpiresIn=1800)
         _callback(callback_url, {"taskId": task_id, "status": "completed", "audio_url": audio_url, "model": model_id, "duration": float(len(waveform) / sample_rate)})
-        return {"status": "completed", "objectKey": key, "model": model_id}
+        # The app copies the signed object into the user-scoped private library before returning 200.
+        try:
+            client.delete_object(Bucket=bucket, Key=key)
+        except Exception:
+            pass  # A bucket lifecycle rule must remove orphaned temporary objects.
+        return {"status": "completed", "model": model_id}
     except Exception as exc:
         code = type(exc).__name__[:80]
         try:
