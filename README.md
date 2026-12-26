@@ -29,6 +29,8 @@ documento mide, no supone: cada afirmación trae la prueba y el comando.
 | Análisis DSP y sistema multiagente | `lib/music/analysis-core.mjs`, `lib/music/multiagent.ts`, `app/api/music/` | STFT/CQT, chroma, tonalidad y contraste reales; plan multiagente determinista que declara `source: 'rules'` |
 | Núcleo nativo TAMV-AudioCore v2 | `native/tamv-audiocore/`, `services/audiocore/` | C++17 + pybind11 opcional, servicio HTTP con NumPy, pruebas y Docker multi-etapa; no corre dentro de Vercel |
 | Motor de audio local (síntesis con Tone.js) | `lib/music/engine.ts`, `components/music-studio.tsx` | funciona sin backend ni pago |
+| MusicGen en cola (worker) | `services/gateway-worker/`, `services/audiocore/musicgen_service.py`, `app/api/generation/` | BullMQ + Redis + S3 privado + MusicGen real; el estudio encola, muestra el progreso y guarda en la biblioteca (`engine='worker'`) con derechos |
+| Separación en stems (Demucs, MIT) | `services/stems/`, `lib/stems.ts`, `app/api/songs/[songId]/stems/` | 4 stems WAV (voces, batería, bajo, otros) por canción; sin `STEM_SEPARATION_URL`/`STEM_SEPARATION_TOKEN` el control queda desactivado con el motivo |
 | Voz y canción pagada (proveedor externo) | `app/api/music/` | requiere claves; sin ellas responde 503 |
 | Asistente con IA | `app/api/agent/` | con `AI_AGENT_API_KEY` usa un LLM real; sin ella responde con el temario y lo dice |
 | Laboratorio técnico de audio e IA musical | `app/curso/laboratorio-audio/`, `lib/advanced-audio-curriculum.ts` | seis módulos complementarios con 24 lecciones, código, rúbricas y fuentes técnicas |
@@ -111,6 +113,45 @@ El servicio se empaqueta con `services/audiocore/Dockerfile` (NumPy) o
 navegador sigue disponible. Las migraciones de análisis están en
 `supabase/migrations/20261108200000_audio_core.sql`.
 
+## Worker MusicGen y separación en stems
+
+El estudio (`/studio`) encola generaciones instrumentales en el worker
+`services/gateway-worker` (BullMQ sobre Redis) que llama a
+`services/audiocore/musicgen_service.py` (MusicGen vía `transformers`, mismos
+pesos `facebook/musicgen-small`), guarda el WAV en el bucket privado
+`<userId>/generation/<taskId>.wav` y registra estado + metadatos espectrales en
+Neon. Con la tarea completada, «Guardar en biblioteca» crea la canción
+(`engine='worker'`), su artefacto original y la procedencia (MusicGen no
+comercial). La migración `20261226120000_worker_engine.sql` habilita ese valor
+de `engine`.
+
+La separación en stems vive en `services/stems` (Demucs `htdemucs`, MIT, CPU o
+GPU). La app la llama por la red privada con `STEM_SEPARATION_URL` y
+`STEM_SEPARATION_TOKEN`; cada stem queda como artefacto `kind='stem'` con su
+licencia. Sin esas variables, `/api/capabilities` lo declara no disponible y el
+botón «Separar en stems» queda desactivado.
+
+```bash
+# Servicios (en producción: docker compose de ops/audio-core, que ya incluye stems)
+cd services/stems && STEMS_INTERNAL_TOKEN="$(openssl rand -hex 32)" \
+  uvicorn service:app --host 127.0.0.1 --port 8090      # ver services/stems/README.md
+cd services/audiocore && pip install -r requirements-musicgen.txt \
+  && AUDIOCORE_INTERNAL_TOKEN=... uvicorn musicgen_service:app --port 8001
+cd services/gateway-worker && npm install && node src/server.mjs   # ver ops/audio-core/README.md
+
+# App: además de DATABASE_URL y AWS_* necesita
+#   AUDIO_QUEUE_GATEWAY_URL, GATEWAY_INTERNAL_TOKEN
+#   STEM_SEPARATION_URL, STEM_SEPARATION_TOKEN
+#   TAMV_AUDIO_CORE_URL, TAMV_AUDIO_CORE_TOKEN (opcional)
+
+# Verificación real contra una app levantada con esos servicios
+BASE_URL=http://127.0.0.1:3000 node scripts/staging-e2e.mjs
+```
+
+El detalle de la ejecución de staging (resultados, tiempos, pendientes y límites)
+está en [docs/STAGING_E2E.md](docs/STAGING_E2E.md). El stack de contenedores del
+worker, MusicGen y stems está en [ops/audio-core/README.md](ops/audio-core/README.md).
+
 ## Arrancar en local
 
 ```bash
@@ -152,7 +193,8 @@ Están descritas en `.env.example`. Las que el proyecto necesita para dejar de
 degradar: `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`,
 `NEXT_PUBLIC_SUPABASE_ANON_KEY` (o `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`),
 `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
-`GENERATOR_CALLBACK_SECRET`, `API_KEY` y las tres de `AI_AGENT_*`. Las
+`GENERATOR_CALLBACK_SECRET`, `API_KEY`, `AUDIO_QUEUE_GATEWAY_URL`,
+`GATEWAY_INTERNAL_TOKEN`, `STEM_SEPARATION_URL`, `STEM_SEPARATION_TOKEN` y las tres de `AI_AGENT_*`. Las
 `NEXT_PUBLIC_*` viajan en el bundle: cambiarlas exige reconstruir, no solo
 reiniciar. El análisis nativo es opcional: `TAMV_AUDIO_CORE_URL` y
 `TAMV_AUDIO_CORE_TOKEN` sólo hacen falta si despliegas el servicio externo.

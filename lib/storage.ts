@@ -31,6 +31,18 @@ export async function storePrivateAudio(ownerId: string, key: string, body: Uint
   await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }))
 }
 
+export async function getPrivateAudio(ownerId: string, key: string, maxBytes = 25 * 1024 * 1024): Promise<Uint8Array> {
+  assertPrivateKey(key, ownerId)
+  if (!client) throw new Error('Neon object storage is not configured.')
+  const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
+  const declared = Number(object.ContentLength ?? 0)
+  if (declared > maxBytes) throw new Error('Private audio exceeds the size limit.')
+  const bytes = await object.Body?.transformToByteArray()
+  if (!bytes) throw new Error('Private audio object is empty.')
+  if (bytes.byteLength > maxBytes) throw new Error('Private audio exceeds the size limit.')
+  return bytes
+}
+
 export async function signPrivateAudio(ownerId: string, key: string, expiresIn = 3600) {
   assertPrivateKey(key, ownerId)
   if (!client) throw new Error('Neon object storage is not configured.')

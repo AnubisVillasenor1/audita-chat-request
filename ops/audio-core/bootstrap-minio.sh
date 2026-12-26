@@ -4,7 +4,7 @@ set -eu
 : "${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}"
 : "${S3_ACCESS_KEY:?Set S3_ACCESS_KEY}"
 : "${S3_SECRET_KEY:?Set S3_SECRET_KEY}"
-S3_BUCKET="${S3_BUCKET:-tamv-audio}"
+S3_BUCKET="${S3_BUCKET:-song-audio}"
 
 mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
 attempt=0

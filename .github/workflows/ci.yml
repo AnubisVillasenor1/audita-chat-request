@@ -62,6 +62,15 @@ jobs:
       - name: Audio upload container detection tests
         run: node --test scripts/test-audio-file-signature.mjs
 
+      - name: WAV editing DSP tests
+        run: node --test scripts/test-wav-dsp.mjs
+
+      - name: Verify capability inventory contracts
+        run: node scripts/verify-capabilities.mjs
+
+      - name: Verify persistence, artifacts, rights and retry contracts
+        run: node scripts/verify-music-persistence.mjs
+
       - name: Verify callback replay protection contracts
         run: node scripts/verify-callback-security.mjs
 

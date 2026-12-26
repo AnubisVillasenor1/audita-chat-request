@@ -1,5 +1,3 @@
-import Link from 'next/link'
-
 const chapters = [
   ['01', 'Core // Atom Inspector Active', 'Play & Go by TAMV Online Network', 'Una bienvenida a una plataforma creada desde Realmontes para convertir la música y el conocimiento técnico en una experiencia viva.'],
   ['02', 'Critique // Deviation Point', 'El giro erróneo de la industria', 'Durante años, la industria tecnológica prometió facilitar la vida humana. En algún punto crítico, esa misión se desvió hacia la dependencia y la aceleración permanente.'],
@@ -11,10 +9,6 @@ const chapters = [
 export default function VisionPage() {
   return (
     <main className="pg-shell min-h-screen" style={{ background: 'var(--pg-bg)' }}>
-      <header className="pg-container flex items-center justify-between py-6">
-        <Link href="/" className="pg-navlink">Play & Go <span className="pg-accent-cyan">by TAMV</span></Link>
-        <Link href="/auth" className="pg-btn pg-btn-secondary">Entrar al estudio</Link>
-      </header>
       <section className="pg-section pt-12">
         <div className="pg-container">
           <p className="pg-eyebrow">Manifiesto abierto · acceso público</p>

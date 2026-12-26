@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ArrowLeft, ArrowRight, AudioLines, Code2, Cpu, Music2, ShieldCheck, TrendingUp } from 'lucide-react'
+import { ArrowRight, AudioLines, Code2, Cpu, Music2, ShieldCheck, TrendingUp } from 'lucide-react'
 
 import { InstantComposer } from '@/components/instant-composer'
 import { ParticleField } from '@/components/cinematic/particle-field'
@@ -50,20 +50,6 @@ export default async function CrearPage({
       <div aria-hidden="true" className="pg-glow" />
       <div aria-hidden="true" className="cinema-scanlines" />
       <ParticleField />
-
-      <header className="cinema-header">
-        <div className="pg-container flex items-center justify-between gap-4 py-3">
-          <Link href="/" className="pg-navlink inline-flex items-center gap-2">
-            <ArrowLeft size={14} aria-hidden /> Play and Go
-          </Link>
-          <div className="flex items-center gap-4">
-            <Link href="/curso" className="pg-navlink hidden sm:inline">Curso</Link>
-            <Link href="/studio" className="pg-navlink hidden sm:inline">Estudio</Link>
-            <Link href="/auth?mode=signup" className="pg-btn pg-btn-ghost pg-btn-sm">Crear cuenta</Link>
-          </div>
-        </div>
-        <span className="cinema-header-line" aria-hidden="true" />
-      </header>
 
       <div className="pg-container" style={{ maxWidth: '72rem', paddingTop: '2.5rem', paddingBottom: '4rem' }}>
         <section className="mb-8 max-w-3xl">

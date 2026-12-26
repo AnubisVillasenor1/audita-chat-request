@@ -1,11 +1,34 @@
-import { TamvQuote } from '@/components/tamv-quote'
-import { Analytics } from '@vercel/analytics/next'
+import { Inter, JetBrains_Mono, Space_Grotesk } from 'next/font/google'
 import type { Metadata, Viewport } from 'next'
 import Link from 'next/link'
+import { Analytics } from '@vercel/analytics/next'
+
+import { SiteHeader } from '@/components/site-header'
+import { TamvQuote } from '@/components/tamv-quote'
 import { PRODUCTS } from '@/lib/products'
 import { getSeoOrigin } from '@/lib/app-url'
 import { TAMV_BRAND, TAMV_LEGAL_NOTICE, TAMV_RIGHTS_NOTICE } from '@/lib/tamv-identity'
 import './globals.css'
+
+const spaceGrotesk = Space_Grotesk({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-space-grotesk',
+  display: 'swap',
+})
+
+const inter = Inter({
+  subsets: ['latin'],
+  variable: '--font-inter',
+  display: 'swap',
+})
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-jetbrains-mono',
+  display: 'swap',
+})
 
 /**
  * Base para las URLs absolutas de metadatos (Open Graph, Twitter, canonical).
@@ -87,7 +110,7 @@ export const viewport: Viewport = {
   // hacía que el navegador pintara el sobrellave en blanco antes del primer
   // fotograma, con el body oscuro ya montado.
   colorScheme: 'dark',
-  themeColor: '#04101a',
+  themeColor: '#08090c',
 }
 
 /**
@@ -124,6 +147,19 @@ function courseJsonLd() {
   }
 }
 
+const FOOTER_LINKS = [
+  { href: '/curso', label: 'Aprender' },
+  { href: '/studio', label: 'Estudio' },
+  { href: '/biblioteca', label: 'Mi música' },
+  { href: '/comunidad', label: 'Comunidad' },
+  { href: '/crecimiento', label: 'Crecimiento' },
+  { href: '/precios', label: 'Planes y pago' },
+  { href: '/perfil', label: 'Mi perfil' },
+  { href: '/ajustes', label: 'Ajustes' },
+  { href: '/vision', label: 'Visión' },
+  { href: '/arquitectura', label: 'Arquitectura AudioCore' },
+] as const
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -132,31 +168,57 @@ export default function RootLayout({
   const schema = courseJsonLd()
 
   return (
-    <html lang="es">
-      <body className="antialiased">
-        {children}
+    <html
+      lang="es"
+      className={`dark bg-background ${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+    >
+      <body className="antialiased font-sans">
+        <a
+          href="#contenido"
+          className="pg-shell sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[90] focus:rounded-full focus:bg-background focus:px-4 focus:py-2 focus:text-foreground"
+        >
+          Saltar al contenido
+        </a>
+        <SiteHeader />
+        <div id="contenido">{children}</div>
+
         {/* Pie institucional visible en TODAS las páginas (frase estratégica §1) */}
-        <footer className="pg-container pb-12 pt-4">
-          <TamvQuote variant="footer" />
-          {/* Mapa mínimo repetido en cada página: desde una lección, una factura
-              o los términos siempre hay un camino de vuelta al área personal. */}
-          <nav aria-label="Área personal y planes" className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
-            <Link href="/curso" className="pg-navlink">Curso</Link>
-            <Link href="/presentacion" className="pg-navlink">Presentación</Link>
-            <Link href="/vision" className="pg-navlink">Visión</Link>
-            <Link href="/studio" className="pg-navlink">Estudio</Link>
-            <Link href="/biblioteca" className="pg-navlink">Mi música</Link>
-            <Link href="/perfil" className="pg-navlink">Mi perfil</Link>
-            <Link href="/precios" className="pg-navlink">Planes y pago</Link>
-            <Link href="/arquitectura" className="pg-navlink">Arquitectura AudioCore</Link>
-          </nav>
-          <div className="mt-8 flex items-center justify-center gap-4" aria-label="Marcas oficiales">
-            <img src="/brand/play-go-official.png" alt="Play & Go" width="112" height="112" className="size-14 rounded-xl object-cover object-center ring-1 ring-[#d8c99d]/40" />
-            <img src="/brand/tamv-official.jpg" alt="TAMV Online Network" width="112" height="112" className="size-14 rounded-xl object-cover object-top ring-1 ring-[#d8c99d]/40" />
+        <footer className="pg-shell relative border-t border-[var(--pg-hairline)]">
+          <div className="pg-container pb-12 pt-14">
+            <div className="pg-footgrid">
+              <div>
+                <TamvQuote variant="footer" />
+                <div className="mt-6 flex items-center gap-3" aria-label="Marcas oficiales">
+                  <img src="/brand/play-go-official.png" alt="Play & Go" width={112} height={112} className="size-12 rounded-xl object-cover object-center ring-1 ring-[#d8c99d]/40" />
+                  <img src="/brand/tamv-official.jpg" alt="TAMV Online Network" width={112} height={112} className="size-12 rounded-xl object-cover object-top ring-1 ring-[#d8c99d]/40" />
+                  <p className="pg-note">{TAMV_BRAND} · Play &amp; Go</p>
+                </div>
+              </div>
+              <div>
+                <p className="pg-eyebrow mb-3">Explora la plataforma</p>
+                {/* Mapa mínimo repetido en cada página: desde una lección, una factura
+                    o los términos siempre hay un camino de vuelta al área personal. */}
+                <nav aria-label="Área personal y planes" className="pg-footnav">
+                  {FOOTER_LINKS.map((link) => (
+                    <Link key={link.href} href={link.href}>{link.label}</Link>
+                  ))}
+                  <Link href="/presentacion">Presentación</Link>
+                </nav>
+              </div>
+            </div>
+            <span className="pg-rule mb-6 mt-10 block" />
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="pg-note">Crea. Aprende. Hazlo tuyo.</p>
+              <div className="flex flex-wrap items-center gap-4">
+                <Link href="/informacion" className="pg-minilink">Información</Link>
+                <Link href="/terminos" className="pg-minilink">Términos y Condiciones</Link>
+                <Link href="/privacidad" className="pg-minilink">Política de Privacidad</Link>
+              </div>
+            </div>
+            <p className="mx-auto mt-4 max-w-3xl text-center text-[11px] leading-5 text-white/45">{TAMV_LEGAL_NOTICE} {TAMV_RIGHTS_NOTICE}</p>
           </div>
-          <p className="pg-note mt-4 text-center">{TAMV_BRAND} · Play &amp; Go · Crea. Aprende. Hazlo tuyo.</p>
-          <p className="mx-auto mt-2 max-w-3xl text-center text-[11px] leading-5 text-white/45">{TAMV_LEGAL_NOTICE} {TAMV_RIGHTS_NOTICE}</p>
         </footer>
+
         {schema && (
           <script
             type="application/ld+json"

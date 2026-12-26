@@ -1,0 +1,9 @@
+# Instala primero las ruedas CPU de PyTorch (ver Dockerfile/README):
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch==2.2.2 torchaudio==2.2.2
+# Demucs es MIT; los pesos htdemucs se descargan en la primera petición.
+fastapi==0.168.5
+uvicorn[standard]==0.58.0
+demucs==4.0.1
+numpy<2
+soundfile==0.14.0
+prometheus-client==0.27.0

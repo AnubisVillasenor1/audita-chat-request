@@ -18,14 +18,13 @@ export default function AiLabPage() {
     <main className="pg-shell min-h-screen overflow-x-clip" style={{ background: 'var(--pg-bg)' }}>
       <div aria-hidden className="pg-glow" />
       <div className="pg-container relative z-10 py-10 sm:py-16">
-        <Link href="/" className="pg-navlink">← Volver a Play &amp; Go</Link>
-        <section className="max-w-4xl py-16 sm:py-24">
+        <section className="max-w-4xl py-8 sm:py-12">
           <p className="pg-eyebrow">AI Lab · IA que explica, no que reemplaza</p>
           <h1 className="pg-title mt-4">Experimenta con IA musical. Conserva el criterio creativo.</h1>
           <p className="pg-lede mt-5">Play &amp; Go reúne herramientas de creación, formación y análisis. Cada función debe distinguir entre una capacidad disponible, una demostración y una integración pendiente; esta página no presenta agentes experimentales como si fueran un sistema autónomo ya desplegado.</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/studio" className="pg-btn pg-btn-primary">Abrir Studio <ArrowRight size={15} aria-hidden /></Link>
-            <Link href="/academy" className="pg-btn pg-btn-ghost">Explorar Academy <ArrowRight size={15} aria-hidden /></Link>
+            <Link href="/curso" className="pg-btn pg-btn-ghost">Explorar el curso <ArrowRight size={15} aria-hidden /></Link>
           </div>
         </section>
         <section className="grid gap-4 md:grid-cols-3" aria-label="Áreas de AI Lab">

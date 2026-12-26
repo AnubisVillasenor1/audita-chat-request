@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ArrowLeft } from 'lucide-react'
 
 import { AccountTabs } from '@/components/account/account-tabs'
 import { VoiceIdentityWorkspace } from '@/components/voice-identity-workspace'
@@ -37,8 +36,7 @@ export default async function VoicePage() {
 
   return <main className="pg-shell min-h-screen" style={{ background: 'var(--pg-bg)' }}>
     <div className="pg-container max-w-6xl py-10">
-      <Link href="/" className="pg-navlink inline-flex items-center gap-2"><ArrowLeft size={14} aria-hidden="true" /> Volver a Play &amp; Go</Link>
-      <header className="mb-7 mt-6">
+      <header className="mb-7">
         <p className="pg-eyebrow">PLAY &amp; GO · KOKORO OPEN SOURCE</p>
         <h1 className="pg-title">Voz Identity</h1>
         <p className="pg-lede mt-3 max-w-3xl">Narración local con controles de consentimiento, generación privada y trazabilidad por cuenta.</p>

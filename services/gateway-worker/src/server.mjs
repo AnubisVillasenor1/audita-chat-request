@@ -2,13 +2,15 @@ import http from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
 import IORedis from "ioredis";
 import { Queue, Worker } from "bullmq";
-import { createClient } from "@supabase/supabase-js";
+import pg from "pg";
 import { S3Client, PutObjectCommand, HeadBucketCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import client from "prom-client";
 import { z } from "zod";
 
-const required = ["REDIS_URL", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "GATEWAY_INTERNAL_TOKEN", "AUDIOCORE_URL", "AUDIOCORE_INTERNAL_TOKEN", "S3_ENDPOINT", "S3_PUBLIC_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY"];
+const { Pool } = pg;
+
+const required = ["REDIS_URL", "DATABASE_URL", "GATEWAY_INTERNAL_TOKEN", "AUDIOCORE_URL", "AUDIOCORE_INTERNAL_TOKEN", "S3_ENDPOINT", "S3_PUBLIC_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY"];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
 const publicS3Endpoint = new URL(process.env.S3_PUBLIC_ENDPOINT);
 if (process.env.NODE_ENV === "production" && publicS3Endpoint.protocol !== "https:") throw new Error("S3_PUBLIC_ENDPOINT must use HTTPS in production");
@@ -21,7 +23,12 @@ const queue = new Queue("tamv-audio-generation", { connection: redis, defaultJob
   attempts: 3, backoff: { type: "exponential", delay: 5000 },
   removeOnComplete: { age: 86400, count: 500 }, removeOnFail: { age: 604800, count: 2000 }
 }});
-const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: 5,
+  idleTimeoutMillis: 20000,
+  connectionTimeoutMillis: 10000,
+});
 const s3Config = { region: process.env.S3_REGION ?? "us-east-1", forcePathStyle: true, credentials: { accessKeyId: process.env.S3_ACCESS_KEY, secretAccessKey: process.env.S3_SECRET_KEY } };
 const s3 = new S3Client({ ...s3Config, endpoint: process.env.S3_ENDPOINT });
 const s3Presign = new S3Client({ ...s3Config, endpoint: process.env.S3_PUBLIC_ENDPOINT });
@@ -36,7 +43,9 @@ const generationDuration = new client.Histogram({ name: "tamv_audio_generation_d
 const queueWaiting = new client.Gauge({ name: "tamv_queue_waiting_jobs", help: "Jobs waiting in BullMQ", registers: [register] });
 const schema = z.object({
   taskId: z.string().uuid(),
-  userId: z.string().uuid(),
+  // Better Auth user ids are opaque strings, not UUIDs; the Postgres column is text.
+  // El identificador forma parte de la ruta privada del objeto: nada de `/` ni `..`.
+  userId: z.string().trim().min(1).max(128).regex(/^[A-Za-z0-9._:@-]+$/),
   prompt: z.string().trim().min(3).max(2000),
   mode: z.enum(["instrumental", "vocal", "hybrid"]).default("instrumental"),
   parameters: z.object({
@@ -70,10 +79,62 @@ async function readJson(req, maxBytes = 32768) {
   try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }
   catch { throw Object.assign(new Error("Invalid JSON"), { statusCode: 400 }); }
 }
+
+// Column names come from our own call sites, not from the request body; the
+// allowlist keeps a future refactor from turning a key into raw SQL.
+const TASK_COLUMNS = new Set([
+  "status", "progress", "started_at", "error_message", "audio_object_key", "audio_bucket",
+  "audio_mime_type", "byte_size", "content_hash", "duration_seconds", "sample_rate",
+  "spectral_metadata", "completed_at"
+]);
 async function updateTask(taskId, values) {
-  const { error } = await supabase.from("audio_generation_tasks").update(values).eq("task_id", taskId);
-  if (error) throw new Error(`Task persistence failed: ${error.message}`);
+  const entries = Object.entries(values).filter(([column]) => TASK_COLUMNS.has(column));
+  if (!entries.length) return;
+  const assignments = entries.map(([column], index) => `${column} = $${index + 2}`).join(", ");
+  const params = [taskId, ...entries.map(([, value]) => value)];
+  await pool.query(`UPDATE audio_generation_tasks SET ${assignments} WHERE task_id = $1`, params);
 }
+
+/**
+ * Idempotent quota refund for a terminally failed job.
+ * Mirrors the former `refund_audio_generation_quota` RPC: locks the task row,
+ * decrements today's local usage at most once, and only when the task belongs
+ * to the current UTC day. Safe to call on retries or duplicate failures.
+ */
+async function refundAudioGenerationQuota(taskId) {
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    const { rows } = await db.query(
+      "SELECT user_id, created_at, quota_refunded FROM audio_generation_tasks WHERE task_id = $1 FOR UPDATE",
+      [taskId]
+    );
+    const task = rows[0];
+    if (!task || task.quota_refunded) {
+      await db.query("ROLLBACK");
+      return false;
+    }
+    await db.query(
+      `UPDATE entitlements
+          SET local_used_today = CASE
+                WHEN reset_date = ($2::timestamptz AT TIME ZONE 'utc')::date THEN greatest(local_used_today - 1, 0)
+                ELSE local_used_today
+              END,
+              updated_at = now()
+        WHERE user_id = $1`,
+      [task.user_id, task.created_at]
+    );
+    await db.query("UPDATE audio_generation_tasks SET quota_refunded = true WHERE task_id = $1", [taskId]);
+    await db.query("COMMIT");
+    return true;
+  } catch (error) {
+    await db.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    db.release();
+  }
+}
+
 async function ensureBucket() {
   // Bucket provisioning is an administrator/bootstrap operation. Worker credentials
   // must not have bucket-creation or administrative permissions.
@@ -106,7 +167,8 @@ const worker = new Worker("tamv-audio-generation", async (job) => {
     await updateTask(taskId, { progress: 65 });
     stage = "storage";
     await ensureBucket();
-    const objectKey = `users/${userId}/${taskId}.wav`;
+    // Misma convención que la app (`<userId>/...`) para que la biblioteca pueda leer y firmar el objeto.
+    const objectKey = `${userId}/generation/${taskId}.wav`;
     const sha256 = createHash("sha256").update(audio).digest("hex");
     await s3.send(new PutObjectCommand({ Bucket: bucket, Key: objectKey, Body: audio, ContentType: "audio/wav", Metadata: { "task-id": taskId, "content-sha256": sha256 } }));
     await job.updateProgress({ stage: "stored", progress: 85 });
@@ -116,7 +178,7 @@ const worker = new Worker("tamv-audio-generation", async (job) => {
       status: "completed", progress: 100, audio_object_key: objectKey, audio_bucket: bucket,
       audio_mime_type: "audio/wav", byte_size: audio.length, content_hash: sha256,
       duration_seconds: generated.durationSeconds, sample_rate: generated.sampleRate,
-      spectral_metadata: generated.spectralMetadata ?? null, completed_at: new Date().toISOString()
+      spectral_metadata: { ...(generated.spectralMetadata ?? {}), model: generated.model ?? null, device: generated.device ?? null }, completed_at: new Date().toISOString()
     });
     await job.updateProgress({ stage: "completed", progress: 100 });
     jobsCompleted.inc({ mode }); generationDuration.observe({ mode }, (Date.now() - started) / 1000);
@@ -128,8 +190,8 @@ const worker = new Worker("tamv-audio-generation", async (job) => {
     try {
       if (finalAttempt) {
         await updateTask(taskId, { status: "failed", error_message: message, completed_at: new Date().toISOString() });
-        const { error: refundError } = await supabase.rpc("refund_audio_generation_quota", { p_task_id: taskId });
-        if (refundError) console.error("Failed to refund quota after terminal generation failure", refundError.message);
+        const refunded = await refundAudioGenerationQuota(taskId);
+        if (!refunded) console.warn("Quota refund skipped (already refunded or task missing)", { taskId });
       } else {
         await updateTask(taskId, { status: "queued", progress: 0, error_message: null, started_at: null });
       }
@@ -154,9 +216,11 @@ const server = http.createServer(async (req, res) => {
     const taskId = url.pathname.slice("/v1/audio-url/".length);
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(taskId)) return json(res, 400, { error: "Invalid task id" });
     try {
-      const { data: task, error } = await supabase.from("audio_generation_tasks")
-        .select("status,audio_object_key,audio_bucket").eq("task_id", taskId).maybeSingle();
-      if (error) throw error;
+      const { rows } = await pool.query(
+        "SELECT status, audio_object_key, audio_bucket FROM audio_generation_tasks WHERE task_id = $1",
+        [taskId]
+      );
+      const task = rows[0];
       if (!task || task.status !== "completed" || !task.audio_object_key || !task.audio_bucket) return json(res, 404, { error: "Completed audio not found" });
       const signedUrl = await getSignedUrl(s3Presign, new GetObjectCommand({ Bucket: task.audio_bucket, Key: task.audio_object_key }), { expiresIn: 300 });
       return json(res, 200, { url: signedUrl, expiresIn: 300 });
@@ -187,7 +251,7 @@ metricsServer.listen(metricsPort, "0.0.0.0", () => console.info(`Metrics listeni
 async function shutdown(signal) {
   console.info(`Received ${signal}; shutting down`);
   server.close(); metricsServer.close();
-  await worker.close(); await queue.close(); await redis.quit();
+  await worker.close(); await queue.close(); await redis.quit(); await pool.end();
   process.exit(0);
 }
 process.on("SIGTERM", () => void shutdown("SIGTERM"));

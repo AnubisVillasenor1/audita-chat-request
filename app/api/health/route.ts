@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { getAppUrl } from '@/lib/app-url'
+import { getCapabilityInventory, isProductionEnv, storageConfigured } from '@/lib/music/capabilities'
 import { getRateLimitDiagnostics } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
@@ -11,72 +12,25 @@ export const dynamic = 'force-dynamic'
  *
  * `ok` significa que el proceso responde. `degraded` indica que faltan
  * dependencias necesarias para las capacidades de producción declaradas.
- * Solo se publica presencia/configuración, nunca valores, IDs, correos ni claves.
+ * El inventario de proveedores sale de `lib/music/capabilities.ts`: la misma
+ * fuente que usa el estudio para habilitar controles. Solo se publica
+ * presencia/configuración, nunca valores, IDs, correos ni claves.
  */
 export async function GET(request: Request) {
   const neonDatabase = Boolean(process.env.DATABASE_URL?.trim())
   const betterAuthSecret = Boolean((process.env.BETTER_AUTH_SECRET?.trim().length ?? 0) >= 32)
-  const neonStorage = Boolean(
-    process.env.AWS_ENDPOINT_URL_S3?.trim() &&
-      process.env.AWS_REGION?.trim() &&
-      process.env.AWS_ACCESS_KEY_ID?.trim() &&
-      process.env.AWS_SECRET_ACCESS_KEY?.trim(),
-  )
+  const neonStorage = storageConfigured()
   const rateLimit = getRateLimitDiagnostics()
-  const production =
-    process.env.VERCEL_ENV === 'production' ||
-    process.env.PLAY_AND_GO_ENV === 'production'
+  const production = isProductionEnv()
 
-  // Mantiene la misma precedencia que getMusicProviderId() para que el panel
-  // operativo no declare listo un proveedor distinto al que ejecutará la API.
-  const explicitProvider = process.env.MUSIC_PROVIDER?.trim().toLowerCase()
-  const musicProvider =
-    explicitProvider ||
-    (process.env.API_KEY
-      ? 'suno'
-      : process.env.LOCAL_MUSIC_API_URL
-        ? 'local'
-        : process.env.HUGGINGFACEHUB_API_TOKEN
-          ? 'huggingface'
-          : process.env.REPLICATE_API_TOKEN
-            ? 'replicate'
-            : process.env.FAL_KEY
-              ? 'fal'
-              : 'local')
-
-  const providerConfigured = (() => {
-    switch (musicProvider) {
-      case 'suno':
-        return Boolean(process.env.API_KEY?.trim())
-      case 'huggingface':
-        return Boolean(process.env.HUGGINGFACEHUB_API_TOKEN?.trim())
-      case 'replicate':
-        return Boolean(
-          process.env.REPLICATE_API_TOKEN?.trim() &&
-            process.env.REPLICATE_ACE_STEP_MODEL?.trim(),
-        )
-      case 'fal':
-        return Boolean(process.env.FAL_KEY?.trim() && process.env.FAL_ACE_STEP_MODEL?.trim())
-      case 'local':
-        return Boolean(process.env.LOCAL_MUSIC_API_URL?.trim())
-      default:
-        return false
-    }
-  })()
-  // /api/generate firma el retorno antes de instanciar cualquier proveedor,
-  // incluso el síncrono de Hugging Face; todos necesitan esta configuración.
-  const providerNeedsCallback = ['suno', 'huggingface', 'replicate', 'fal', 'local'].includes(musicProvider)
-  let musicProviderUrlProductionSafe = musicProvider !== 'local'
-  if (musicProvider === 'local') {
-    try {
-      const providerUrl = new URL(process.env.LOCAL_MUSIC_API_URL?.trim() || '')
-      musicProviderUrlProductionSafe =
-        providerUrl.protocol === 'https:' &&
-        !['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(providerUrl.hostname.toLowerCase())
-    } catch {
-      musicProviderUrlProductionSafe = false
-    }
-  }
+  const inventory = getCapabilityInventory()
+  const activeProvider =
+    inventory.providers.find((provider) => provider.id === inventory.activeProvider) ?? inventory.providers[0]
+  const musicProvider = activeProvider.id
+  const providerConfigured = inventory.activeProviderSupported && activeProvider.configured
+  const providerNeedsCallback = activeProvider.operations.callback
+  const musicProviderUrlProductionSafe = activeProvider.blockers.every((blocker) => !blocker.startsWith('LOCAL_MUSIC_API_URL'))
+  const musicCallbackReady = !providerNeedsCallback || Boolean(process.env.GENERATOR_CALLBACK_SECRET?.trim())
 
   const effectiveAppUrl = getAppUrl(request)
   const canonicalAppUrlConfigured = Boolean(process.env.NEXT_PUBLIC_APP_URL?.trim())
@@ -110,19 +64,19 @@ export async function GET(request: Request) {
     generatorCallback: Boolean(process.env.GENERATOR_CALLBACK_SECRET?.trim()),
     musicProviderConfigured: providerConfigured,
     musicProviderUrlProductionSafe: !production || musicProviderUrlProductionSafe,
-    musicCallbackReady: !providerNeedsCallback || Boolean(process.env.GENERATOR_CALLBACK_SECRET?.trim()),
+    musicCallbackReady,
     aiAgent: Boolean(process.env.AI_AGENT_API_KEY?.trim()),
-    audioCore: Boolean(process.env.TAMV_AUDIO_CORE_URL?.trim()),
+    audioCore: inventory.engines.remoteAudioCore.available,
     voiceLocalConfigured,
     voiceGatewayFallback: true,
     rateLimitDistributed: rateLimit.distributed,
   }
 
   const serverMusicGenerationReady =
-    checks.musicProviderConfigured &&
-    checks.musicCallbackReady &&
-    checks.neonStorage &&
-    appUrlConfigured &&
+    providerConfigured &&
+    musicCallbackReady &&
+    neonStorage &&
+    (!providerNeedsCallback || appUrlConfigured) &&
     (!production || (appUrlProductionSafe && musicProviderUrlProductionSafe))
   const degraded =
     !checks.appUrlConfigured ||
@@ -146,6 +100,23 @@ export async function GET(request: Request) {
         externalMusic: true,
         externalMusicReady: serverMusicGenerationReady,
         configuredMusicProvider: musicProvider,
+        providerSupported: inventory.activeProviderSupported,
+        operations: activeProvider.operations,
+        providers: inventory.providers.map((provider) => ({
+          id: provider.id,
+          label: provider.label,
+          mode: provider.mode,
+          active: provider.active,
+          configured: provider.configured,
+          ready: provider.ready,
+          missing: provider.missing,
+          blockers: provider.blockers,
+          supportsVocals: provider.operations.vocals,
+          commercialUse: provider.rights.commercialUse,
+        })),
+        engines: Object.fromEntries(
+          Object.entries(inventory.engines).map(([key, engine]) => [key, { available: engine.available, missing: engine.missing }]),
+        ),
       },
       rateLimit: {
         mode: rateLimit.mode,

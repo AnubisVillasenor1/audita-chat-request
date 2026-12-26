@@ -17,13 +17,7 @@ export default function BibliotecaPage() {
     >
       <div aria-hidden className="pg-glow" />
 
-      <header className="pg-container py-5">
-        <a href="/" className="pg-navlink inline-flex items-center gap-2">
-          ← Volver a Play and Go
-        </a>
-      </header>
-
-      <div className="pg-container max-w-4xl pb-20">
+      <div className="pg-container max-w-4xl pb-20 pt-4">
         <AccountTabs active="musica" />
 
         <section className="pg-section pb-8 pt-8">

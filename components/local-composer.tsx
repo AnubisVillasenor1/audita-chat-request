@@ -127,7 +127,23 @@ const PRESETS = [
  * Si el paso 2 falla, `/api/generate` ya devuelve la unidad de cupo: un error
  * de red no puede costarle una canción a nadie.
  */
-export function LocalComposer({ initialPrompt = '' }: { initialPrompt?: string }) {
+export interface ComposerCapabilities {
+  providerLabel: string
+  providerReady: boolean
+  providerBlockers: string[]
+  supportsVocals: 'yes' | 'no' | 'model-dependent'
+  durationLabel: string
+  commercialLabel: string
+  storageReady: boolean
+}
+
+export function LocalComposer({
+  initialPrompt = '',
+  capabilities,
+}: {
+  initialPrompt?: string
+  capabilities?: ComposerCapabilities
+}) {
   const [title, setTitle] = useState('')
   const [prompt, setPrompt] = useState(initialPrompt)
   const [genreId, setGenreId] = useState('')
@@ -294,6 +310,11 @@ export function LocalComposer({ initialPrompt = '' }: { initialPrompt?: string }
 
   async function createWithVoices() {
     if (!title.trim() || !prompt.trim() || busy) return
+    if (capabilities && !capabilities.providerReady) {
+      setPhase('error')
+      setDetail(`Estudio con voces no disponible: falta ${capabilities.providerBlockers.join(', ') || 'configuración del proveedor'}.`)
+      return
+    }
     setPhase('sending'); setDetail('Enviando al estudio con voces…')
     try {
       const response = await fetch('/api/generate', {
@@ -409,7 +430,8 @@ export function LocalComposer({ initialPrompt = '' }: { initialPrompt?: string }
           {busy ? <LoaderCircle className="animate-spin" size={16} /> : <Sparkles size={16} />}
           {busy ? PHASE_COPY[phase] : 'Componer y guardar (gratis)'}
         </button>
-        <button type="button" onClick={createWithVoices} disabled={busy || !title.trim() || !prompt.trim()}
+        <button type="button" onClick={createWithVoices} disabled={busy || !title.trim() || !prompt.trim() || capabilities?.providerReady === false}
+          aria-describedby={capabilities ? 'voices-availability' : undefined}
           className="pg-btn pg-btn-ghost pg-btn-sm">
           Con voces · usa tu cupo diario
         </button>
@@ -426,6 +448,16 @@ export function LocalComposer({ initialPrompt = '' }: { initialPrompt?: string }
         <b>Componer y guardar</b> es gratis y local: hasta 10 canciones al día con tu cuenta. <b>Con voces</b> envía
         la descripción al proveedor, descuenta una generación de tu plan y tarda más.
       </p>
+      {capabilities && (
+        <p id="voices-availability" className="pg-note" aria-live="polite">
+          {capabilities.providerReady
+            ? `Estudio con voces: ${capabilities.providerLabel} · ${capabilities.durationLabel} · voz cantada: ${
+                capabilities.supportsVocals === 'yes' ? 'sí' : capabilities.supportsVocals === 'no' ? 'no' : 'según modelo'
+              } · ${capabilities.commercialLabel}.`
+            : `Estudio con voces no disponible ahora: falta ${capabilities.providerBlockers.join(', ') || 'configuración del proveedor'}.`}
+          {capabilities.storageReady ? '' : ' El guardado de versiones requiere almacenamiento privado.'}
+        </p>
+      )}
     </div>
 
     {phase === 'rendering' && progress > 0 && (

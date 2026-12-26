@@ -22,6 +22,13 @@ const checks = [
   { path: '/curso/laboratorio-audio/evaluacion/capstone', label: 'capstone exam page', method: 'GET', expected: [200] },
   { path: '/robots.txt', label: 'robots.txt metadata route', method: 'GET', expected: [200] },
   { path: '/api/health', label: 'operational health endpoint', method: 'GET', expected: [200] },
+  { path: '/api/capabilities', label: 'capability inventory endpoint', method: 'GET', expected: [200] },
+  { path: '/api/task/task-smoke/retry', label: 'retry requires an authenticated session', method: 'POST', expected: [401] },
+  { path: '/api/songs/00000000-0000-4000-8000-000000000000/artifacts', label: 'artifact listing requires an authenticated session', method: 'GET', expected: [401] },
+  { path: '/api/songs/00000000-0000-4000-8000-000000000000/rights', label: 'rights lookup requires an authenticated session', method: 'GET', expected: [401] },
+  { path: '/api/artifacts/00000000-0000-4000-8000-000000000000/audio', label: 'artifact download requires an authenticated session', method: 'GET', expected: [401] },
+  { path: '/api/songs/00000000-0000-4000-8000-000000000000/stems', label: 'stem separation requires an authenticated session', method: 'POST', body: {}, expected: [401] },
+  { path: '/api/generation/00000000-0000-4000-8000-000000000000/save', label: 'saving generated audio requires an authenticated session', method: 'POST', expected: [401] },
   { path: '/sitemap.xml', label: 'sitemap metadata route', method: 'GET', expected: [200] },
   { path: '/api/checkout', label: 'checkout requires an authenticated session', method: 'POST', body: { productId: 'play-and-go-course' }, expected: [401] },
   { path: '/api/generate', label: 'generation requires an authenticated session', method: 'POST', body: { title: 'CI smoke test', prompt: 'instrumental piano', engine: 'local' }, expected: [401] },
@@ -32,7 +39,7 @@ const checks = [
   { path: '/api/music/plan', label: 'music planner fallback', method: 'POST', body: { prompt: 'instrumental ambient piano for focus' }, expected: [200] },
   { path: '/api/music/agents', label: 'multi-agent manifest', method: 'GET', expected: [200] },
   { path: '/api/music/agents', label: 'multi-agent deterministic rules plan', method: 'POST', body: { prompt: 'house cinemático en La menor a 122 bpm' }, expected: [200] },
-  { path: '/api/music/analyze', label: 'native analysis fails closed without AudioCore service', method: 'POST', body: { spectrumDb: Array.from({ length: 32 }, () => -60), sampleRate: 48000, fftSize: 64 }, expected: [503] },
+  { path: '/api/music/analyze', label: 'native analysis uses AudioCore when configured or fails closed (503)', method: 'POST', body: { spectrumDb: Array.from({ length: 64 }, (_, index) => -60 + index), sampleRate: 48000, fftSize: 256 }, expected: [200, 503] },
   { path: '/api/agent', label: 'course assistant fallback', method: 'POST', body: { message: '¿Qué aprenderé en el curso?' }, expected: [200] },
   { path: '/api/advanced-audio/exam?module=dsp', label: 'DSP exam publishes questions without answer key', method: 'GET', expected: [200] },
   { path: '/api/advanced-audio/exam?module=mastering', label: 'mastering exam publishes questions without answer key', method: 'GET', expected: [200] },
@@ -88,6 +95,32 @@ for (const check of checks) {
       }
     }
 
+    if (check.path === '/api/capabilities' && response.status === 200) {
+      const payload = await response.json().catch(() => null)
+      const inventoryOk =
+        Array.isArray(payload?.providers) &&
+        payload.providers.length === 5 &&
+        payload.providers.every(
+          (provider) =>
+            typeof provider?.id === 'string' &&
+            typeof provider?.ready === 'boolean' &&
+            provider?.operations &&
+            provider?.rights &&
+            Array.isArray(provider?.blockers),
+        ) &&
+        typeof payload?.engines?.wavEditing?.available === 'boolean' &&
+        typeof payload?.engines?.stemSeparation?.available === 'boolean' &&
+        typeof payload?.activeProvider === 'string' &&
+        !JSON.stringify(payload).includes('AWS_SECRET_ACCESS_KEY') &&
+        !JSON.stringify(payload).includes('DATABASE_URL')
+      if (!inventoryOk) {
+        failures += 1
+        console.error('FAIL capability inventory contract: providers, engines or sanitized output missing')
+      } else {
+        console.log('PASS capability inventory contract: five providers and honest engine states')
+      }
+    }
+
     if (check.path === '/presentacion') {
       const location = response.headers.get('location')
       const target = location ? new URL(location, baseUrl) : null
@@ -97,6 +130,17 @@ for (const check of checks) {
         console.error('FAIL presentation entry: expected redirect to /?intro=on, got ' + (location || 'no Location header'))
       } else {
         console.log('PASS presentation entry: redirects to /?intro=on')
+      }
+    }
+
+    if (check.path === '/api/music/analyze' && response.status === 200) {
+      const payload = await response.json().catch(() => null)
+      const analysisOk = Array.isArray(payload?.chroma) && payload.chroma.length === 12 && ['numpy', 'native'].includes(payload?.engine)
+      if (!analysisOk) {
+        failures += 1
+        console.error('FAIL native analysis contract: missing chroma[12] or engine')
+      } else {
+        console.log(`PASS native analysis contract: AudioCore engine=${payload.engine}`)
       }
     }
 

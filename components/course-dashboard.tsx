@@ -3,48 +3,29 @@
 import { useEffect, useState } from 'react'
 import {
   ArrowRight,
-  Award,
+  BookOpen,
   Check,
-  ChevronRight,
   Copy,
   CreditCard,
-  Menu,
+  Headphones,
   MessageCircle,
   Music2,
   Send,
   ShieldCheck,
-  Trophy,
-  UserRound,
+  Sparkles,
   UserPlus,
+  UserRound,
   X,
-  Zap,
-  type LucideIcon,
 } from 'lucide-react'
 import Link from 'next/link'
 
 import { Dialog } from '@/components/ui/dialog'
 import { HeroSlider } from '@/components/cinematic/hero-slider'
-import { Manifesto } from '@/components/cinematic/manifesto'
 import { ModuleGrid } from '@/components/cinematic/module-grid'
 import { ParticleField } from '@/components/cinematic/particle-field'
 import { Reveal } from '@/components/reveal'
-import { TamvQuote } from '@/components/tamv-quote'
-import { COURSE_MODULES, COURSE_BADGES, COURSE_TOTAL_LESSONS, lessonsByModule } from '@/lib/course'
 import { hookRouteById } from '@/lib/music/hook-bridge'
 import { COURSE_PRODUCT } from '@/lib/products'
-
-/**
- * Marca local.
- *
- * El comentario de la versión anterior prometía archivos locales y el JSX
- * seguía apuntando a `*.public.blob.vercel-storage.com`: un bucket ajeno al
- * proyecto que, si se limpia, deja la portada en blanco y el logotipo fuera.
- * `/brand/logo.svg` y `/brand/hero-studio.svg` están versionados con el código,
- * son vectoriales (nítidos en cualquier pantalla y pesan una fracción) y usan
- * los mismos colores que el resto de la interfaz. El lockup de TAMV vuelve a
- * ser tipografía real, no una JPG con el fondo recortado.
- */
-const logoMark = '/brand/tamv-official.jpg'
 
 /**
  * Precio único de verdad: se lee de `lib/products.ts`, que es lo que cobra el
@@ -53,68 +34,11 @@ const logoMark = '/brand/tamv-official.jpg'
  */
 const coursePrice = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(COURSE_PRODUCT.priceInCents / 100)
 
-function minutesLabel(minutes: number): string {
-  if (minutes < 60) return `${minutes} min`
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return m ? `${h} h ${String(m).padStart(2, '0')} min` : `${h} h`
-}
-
-const totalMinutes = COURSE_MODULES.reduce(
-  (sum, module) => sum + lessonsByModule(module.index).reduce((acc, lesson) => acc + lesson.minutes, 0),
-  0,
-)
-
-const editorialVisuals = [
-  { src: '/visuals/aurora-studio.png', alt: 'Estudio de ondas sonoras cristalinas' },
-  { src: '/visuals/neural-melody.png', alt: 'Melodía convertida en caminos neuronales' },
-  { src: '/visuals/crystal-synth.png', alt: 'Sintetizador de cristal futurista' },
-  { src: '/visuals/sound-orbit.png', alt: 'Órbita de frecuencias musicales' },
-  { src: '/visuals/golden-wave.png', alt: 'Onda sonora de oro líquido' },
-  { src: '/visuals/vocal-atmosphere.png', alt: 'Atmósfera vocal inmersiva' },
-  { src: '/visuals/mixing-console.png', alt: 'Consola de mezcla holográfica' },
-  { src: '/visuals/playlist-night.png', alt: 'Escucha nocturna con prisma de cristal' },
-  { src: '/visuals/sonic-architecture.png', alt: 'Arquitectura construida con ondas sonoras' },
-  { src: '/visuals/creative-spark.png', alt: 'Chispa creativa de partículas musicales' },
-  { src: '/visuals/modular-signal.png', alt: 'Patch modular con señales luminosas' },
-  { src: '/visuals/beat-lab.png', alt: 'Laboratorio de ritmo y pads electrónicos' },
-  { src: '/visuals/vocal-lab.png', alt: 'Laboratorio vocal de ondas de cristal' },
-]
-
 const prompts = [
-  { name: 'Pop cinematográfico', meta: '96 BPM · voz femenina íntima · piano felt', copy: 'Pop alternativo cinematográfico, 96 BPM, voz femenina íntima y aireada, versos minimalistas con piano felt, pre-coro ascendente, coro amplio con cuerdas y batería orgánica, mezcla cálida y dinámica.' },
-  { name: 'Reggaetón nocturno', meta: '92 BPM · voz masculina suave · dembow profundo', copy: 'Reggaetón oscuro y elegante, 92 BPM, voz masculina suave con flow conversado, dembow profundo, synth bass cálido, percusión seca, atmósfera nocturna y hook memorable.' },
-  { name: 'Lo-fi para estudiar', meta: '78 BPM · instrumental · Rhodes · swing', copy: 'Lo-fi hip hop instrumental, 78 BPM, acordes de jazz en Rhodes, batería con swing humano, textura de vinilo, bajo redondo, ambiente de cafetería y dinámica relajada.' },
+  { name: 'Pop cinematográfico', meta: '96 BPM · voz femenina íntima · piano felt', copy: 'Pop alternativo cinematográfico, 96 BPM, voz femenina íntima y aireada, versos minimalistas con piano felt, pre-coro ascendente, coro amplio con cuerdas y batería orgánica, mezcla cálida y dinámica.', image: '/visuals/golden-wave.png' },
+  { name: 'Reggaetón nocturno', meta: '92 BPM · voz masculina suave · dembow profundo', copy: 'Reggaetón oscuro y elegante, 92 BPM, voz masculina suave con flow conversado, dembow profundo, synth bass cálido, percusión seca, atmósfera nocturna y hook memorable.', image: '/visuals/playlist-night.png' },
+  { name: 'Lo-fi para estudiar', meta: '78 BPM · instrumental · Rhodes · swing', copy: 'Lo-fi hip hop instrumental, 78 BPM, acordes de jazz en Rhodes, batería con swing humano, textura de vinilo, bajo redondo, ambiente de cafetería y dinámica relajada.', image: '/visuals/aurora-studio.png' },
 ]
-
-const curriculum = COURSE_MODULES.map((module) => {
-  const lessons = lessonsByModule(module.index)
-  const minutes = lessons.reduce((sum, lesson) => sum + lesson.minutes, 0)
-  return {
-    module: `Módulo ${String(module.index).padStart(2, '0')}`,
-    title: module.title,
-    duration: minutesLabel(minutes),
-    objective: module.summary,
-    lessons: lessons.map((lesson) => `Sesión ${String(lesson.lessonNumber).padStart(2, '0')} · ${lesson.title}`),
-    deliverable: module.outcome,
-  }
-})
-
-/** Cifras antes que adjetivos: el visitante entiende el tamaño del curso de un vistazo. */
-const metrics = [
-  { value: String(COURSE_MODULES.length), label: 'módulos' },
-  { value: String(COURSE_TOTAL_LESSONS), label: 'sesiones prácticas' },
-  { value: minutesLabel(totalMinutes), label: 'de material' },
-  { value: '2', label: 'canciones en tu portafolio' },
-]
-
-const BADGE_ICONS: LucideIcon[] = [Zap, Award, Trophy, Music2]
-const badges = COURSE_BADGES.map((badge, index) => ({
-  label: badge.name,
-  requirement: badge.requirement,
-  icon: BADGE_ICONS[index % BADGE_ICONS.length],
-  tone: (['mint', 'violet', 'amber', 'mint'] as const)[index % 4],
-}))
 
 type ChatMessage = { from: 'user' | 'bot'; text: string; source: 'user' | 'model' | 'guide' }
 
@@ -132,7 +56,6 @@ const PROVENANCE: Record<ChatMessage['source'], string> = {
 }
 
 export function CourseDashboard() {
-  const [menuOpen, setMenuOpen] = useState(false)
   const [template, setTemplate] = useState<{ name: string; copy: string } | null>(null)
   const [copied, setCopied] = useState(false)
   const [showRegister, setShowRegister] = useState(false)
@@ -181,35 +104,11 @@ export function CourseDashboard() {
   }, [])
 
   /**
-   * Cajón de navegación.
-   *
-   * En móvil la navegación superior vive detrás de la hamburguesa. Un
-   * desplegable dentro del header dejaba la página scrolleable por detrás y no
-   * se cerraba con Escape; el cajón bloquea el fondo, se cierra con la tecla y
-   * devuelve el foco al botón que lo abrió.
-   */
-  useEffect(() => {
-    if (!menuOpen) return
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') setMenuOpen(false)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = previous
-    }
-  }, [menuOpen])
-
-  /**
    * Pregunta al guía del curso.
    *
-   * `askCourseBot` era una cadena de `if` con palabras clave que se llamaba a
-   * sí misma "asistente de IA" y nunca llamaba a un modelo. Ahora la respuesta
-   * viene de `/api/agent`, que usa el proveedor configurado y, si falta o
-   * falla, contesta con el contenido real del curso. La procedencia viaja en
-   * `source` y la burbuja la imprime, en lugar de fingir IA.
+   * La respuesta viene de `/api/agent`, que usa el proveedor configurado y, si
+   * falta o falla, contesta con el contenido real del curso. La procedencia
+   * viaja en `source` y la burbuja la imprime, en lugar de fingir IA.
    */
   async function sendChat(event: React.FormEvent) {
     event.preventDefault()
@@ -273,22 +172,43 @@ export function CourseDashboard() {
     }
   }
 
-  const navLinks = [
-    ['Aprende', '/academy'],
-    ['Crea música', '/studio'],
-    ['AudioCore', '/audiocore'],
-    ['Laboratorio', '/ai-lab'],
-    ['Comunidad', '/community'],
-    ['Planes', '/pricing'],
+  /**
+   * Tres caminos claros desde la portada. Reemplazan al muro de secciones
+   * repetidas: cada uno responde «¿qué hago ahora?» en una línea.
+   */
+  const paths = [
+    {
+      href: '/crear',
+      icon: Music2,
+      eyebrow: 'Crear',
+      title: 'Crear una canción',
+      body: 'Describe una idea en una frase y escucha una pista real sintetizada en tu navegador. Sin cuenta ni tarjeta.',
+      action: 'Crear mi primera pista',
+      primary: true,
+    },
+    {
+      href: '/curso',
+      icon: BookOpen,
+      eyebrow: 'Aprender',
+      title: 'Aprender produciendo',
+      body: 'Cinco módulos prácticos: de la idea al release, con ejercicios, prompts y entregables.',
+      action: 'Ver el programa',
+      primary: false,
+    },
+    {
+      href: '/biblioteca',
+      icon: Headphones,
+      eyebrow: 'Tu obra',
+      title: 'Escuchar y guardar',
+      body: 'Todo lo que compongas queda en tu biblioteca, listo para escuchar y descargar en WAV.',
+      action: 'Abrir mi música',
+      primary: false,
+    },
   ] as const
 
   /**
-   * El mapa de la plataforma, en la portada.
-   *
-   * La queja concreta fue «no supe dónde registrarme ni dónde está mi perfil o
-   * mi música». La navegación superior no basta: en móvil vive detrás de una
-   * hamburguesa. Estas cuatro puertas explican en una línea qué hay detrás de
-   * cada una y llevan directo, sin pasar por el menú.
+   * Cuatro puertas, sin menús escondidos: crear la cuenta, ver tu perfil,
+   * escuchar tu música y pagar tu plan.
    */
   const spaceCards = [
     {
@@ -305,7 +225,7 @@ export function CourseDashboard() {
       icon: UserRound,
       eyebrow: 'Tu cuenta',
       title: 'Mi perfil',
-      body: 'Tu plan, el cupo que te queda, tu avance en el curso y el botón para cerrar sesión.',
+      body: 'Tu plan, el cupo que te queda, tu avance y el botón para cerrar sesión.',
       action: 'Ver mi perfil',
       primary: false,
     },
@@ -331,133 +251,49 @@ export function CourseDashboard() {
 
   return <main className="pg-shell relative min-h-screen overflow-x-clip" style={{ background: 'var(--pg-bg)' }}>
     <div aria-hidden="true" className="pg-glow" />
-    <div aria-hidden="true" className="cinema-scanlines" />
     <ParticleField />
-
-    <header className="cinema-header">
-      <div className="pg-container flex items-center justify-between gap-4 py-3">
-        <a href="/" className="cinema-brand flex items-center gap-3">
-          <span className="cinema-brand-mark">
-            <img src={logoMark} alt="" width={40} height={40} />
-          </span>
-          <span className="block">
-            <span className="block text-sm font-semibold tracking-[0.14em]">PLAY <span style={{ color: 'var(--pg-cyan)' }}>AND GO</span></span>
-            <span className="pg-eyebrow" style={{ letterSpacing: '.24em' }}>por TAMV ONLINE NETWORK</span>
-          </span>
-        </a>
-        <nav aria-label="Navegación principal" className="hidden items-center gap-5 lg:flex">
-          {navLinks.map(([label, href]) => <a key={href} className="pg-navlink" href={href}>{label}</a>)}
-          <Link href="/auth" className="pg-navlink">Entrar</Link>
-          <Link href="/auth?mode=signup" className="pg-btn pg-btn-primary" style={{ padding: '0.6rem 1.2rem' }}>Crear cuenta gratis</Link>
-        </nav>
-        <button
-          type="button"
-          className="cinema-menu-button"
-          aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'}
-          aria-expanded={menuOpen}
-          aria-controls="nav-drawer"
-          onClick={() => setMenuOpen((value) => !value)}
-        >
-          <span className="cinema-menu-label">Temario</span>
-          {menuOpen ? <X size={18} /> : <Menu size={18} />}
-        </button>
-      </div>
-      <span className="cinema-header-line" aria-hidden="true" />
-    </header>
-
-    {menuOpen && (
-      <div
-        className="nav-backdrop"
-        onMouseDown={(event) => { if (event.target === event.currentTarget) setMenuOpen(false) }}
-      >
-        <aside
-          id="nav-drawer"
-          className="nav-drawer pg-shell"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Temario y navegación"
-        >
-          <div className="nav-drawer-head">
-            <span className="flex items-center gap-3">
-              <span className="cinema-brand-mark"><img src={logoMark} alt="" width={36} height={36} /></span>
-              <span className="block">
-                <span className="block text-sm font-semibold tracking-[0.14em]">PLAY <span style={{ color: 'var(--pg-cyan)' }}>AND GO</span></span>
-                <span className="pg-eyebrow" style={{ letterSpacing: '.2em' }}>TAMV Online Network</span>
-              </span>
-            </span>
-            <button
-              type="button"
-              autoFocus
-              className="cinema-control"
-              aria-label="Cerrar temario"
-              onClick={() => setMenuOpen(false)}
-            >
-              <X size={18} />
-            </button>
-          </div>
-
-          <div className="nav-drawer-scroll">
-            <p className="pg-eyebrow">Navegación</p>
-            <nav aria-label="Navegación del cajón">
-              <ul className="nav-drawer-links">
-                {navLinks.map(([label, href]) => (
-                  <li key={href}><a className="nav-drawer-link" href={href} onClick={() => setMenuOpen(false)}>{label}<ChevronRight size={15} aria-hidden /></a></li>
-                ))}
-              </ul>
-            </nav>
-
-            <p className="pg-eyebrow mt-7">Tu cuenta</p>
-            <ul className="nav-drawer-links">
-              <li><Link className="nav-drawer-link" href="/auth" onClick={() => setMenuOpen(false)}>Entrar<ChevronRight size={15} aria-hidden /></Link></li>
-              <li><a className="nav-drawer-link" href="/ajustes" onClick={() => setMenuOpen(false)}>Ajustes<ChevronRight size={15} aria-hidden /></a></li>
-              <li><a className="nav-drawer-link" href="/informacion" onClick={() => setMenuOpen(false)}>Información<ChevronRight size={15} aria-hidden /></a></li>
-            </ul>
-
-            <p className="pg-eyebrow mt-7">Módulos del programa</p>
-            <ul className="nav-drawer-modules">
-              {COURSE_MODULES.map((module) => (
-                <li key={module.id}>
-                  <a href={`/curso/${module.id}`} onClick={() => setMenuOpen(false)}>
-                    <span>{String(module.index).padStart(2, '0')}</span>
-                    {module.title}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="nav-drawer-foot">
-            <Link href="/auth?mode=signup" className="pg-btn pg-btn-primary w-full justify-center" onClick={() => setMenuOpen(false)}>
-              Crear cuenta gratis
-            </Link>
-            <button type="button" className="pg-btn pg-btn-ghost w-full" onClick={() => { setMenuOpen(false); setShowRegister(true) }}>
-              Pagar el curso · {coursePrice}
-            </button>
-            <p className="nav-drawer-note">Sin tarjeta para crear cuenta. El pago lo procesa Stripe.</p>
-          </div>
-        </aside>
-      </div>
-    )}
 
     {/* ---------------------------------------------------------- HERO */}
     <section className="pg-section" style={{ paddingTop: 'clamp(1rem, 2vw, 1.75rem)' }}>
       <div className="pg-container">
         <HeroSlider />
       </div>
+    </section>
 
-      <div className="pg-container mt-10">
-        <TamvQuote variant="hero" />
-      </div>
-
-      <div className="pg-container mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {metrics.map((metric, index) => (
-          <Reveal key={metric.label} delay={index * 70}>
-            <div className="pg-metric">
-              <b>{metric.value}</b>
-              <span>{metric.label}</span>
-            </div>
-          </Reveal>
-        ))}
+    {/* ----------------------------------------------------- EMPIEZA AQUÍ */}
+    <section id="empieza" className="pg-section">
+      <div className="pg-container">
+        <div className="max-w-2xl">
+          <p className="pg-eyebrow">Empieza aquí</p>
+          <h2 className="pg-title">Tres caminos. Ninguno empieza con un formulario.</h2>
+          <p className="pg-lede">
+            Elige por dónde entrar. Puedes probar sin cuenta, aprender a tu ritmo y guardar tu música cuando quieras.
+          </p>
+        </div>
+        <div className="mt-9 grid gap-4 md:grid-cols-3">
+          {paths.map((path, index) => (
+            <Reveal key={path.title} delay={index * 70}>
+              <Link
+                href={path.href}
+                className={`pg-card pg-card-hover flex h-full flex-col p-6${path.primary ? ' pg-card-featured' : ''}`}
+              >
+                <span className="flex items-center justify-between gap-3">
+                  <span className="pg-mark"><path.icon size={18} /></span>
+                  <span className="pg-eyebrow">{path.eyebrow}</span>
+                </span>
+                <strong className="mt-5 block" style={{ fontSize: 'var(--pg-step-2)', color: 'var(--pg-ink)', letterSpacing: '-0.02em' }}>
+                  {path.title}
+                </strong>
+                <span className="mt-2 block flex-1 text-[13px] leading-6" style={{ color: 'var(--pg-muted)' }}>
+                  {path.body}
+                </span>
+                <span className="mt-5 inline-flex items-center gap-1.5 text-[13px] font-medium" style={{ color: 'var(--pg-cyan)' }}>
+                  {path.action} <ArrowRight size={13} />
+                </span>
+              </Link>
+            </Reveal>
+          ))}
+        </div>
       </div>
     </section>
 
@@ -465,7 +301,7 @@ export function CourseDashboard() {
     <section id="instant-composer" className="pg-section">
       <div className="pg-container grid items-center gap-8 lg:grid-cols-[1.05fr_.95fr]">
         <div>
-          <p className="pg-eyebrow">Hook & Bridge · puerta de entrada</p>
+          <p className="pg-eyebrow">Instant Composer</p>
           <h2 className="pg-title">Tu primera canción no tiene que empezar con un formulario.</h2>
           <p className="pg-lede mt-3">
             Escribe dos o tres palabras y escucha una pista real, sintetizada en tu navegador. Sin cuenta, sin tarjeta y
@@ -476,9 +312,6 @@ export function CourseDashboard() {
             <Link href="/crear" className="pg-btn pg-btn-primary">
               Probar el Instant Composer <ArrowRight size={15} />
             </Link>
-            <a href="#tu-espacio" className="pg-navlink" style={{ color: 'var(--pg-text)' }}>
-              Qué necesito para guardar mi música
-            </a>
           </div>
           <p className="pg-note mt-4 flex items-start gap-2">
             <ShieldCheck size={15} className="pg-accent-mint mt-0.5" aria-hidden />
@@ -515,7 +348,7 @@ export function CourseDashboard() {
             </li>
           </ol>
           <div className="mt-5 flex flex-wrap gap-2">
-            <span className="pg-chip" data-tone="cyan">Sin registro</span>
+            <span className="pg-chip" data-tone="amber">Sin registro</span>
             <span className="pg-chip" data-tone="violet">Sin tarjeta</span>
             <span className="pg-chip" data-tone="mint">Sin subir tu idea</span>
           </div>
@@ -523,7 +356,72 @@ export function CourseDashboard() {
       </div>
     </section>
 
-    <Manifesto />
+    {/* ------------------------------------------------------ PROGRAMA */}
+    <ModuleGrid />
+
+    {/* ------------------------------------------------------- ESTUDIO */}
+    <section id="estudio" className="pg-section">
+      <div className="pg-container">
+        <Reveal>
+          <div className="pg-card p-6 sm:p-10" style={{ borderColor: 'color-mix(in srgb, var(--pg-cyan) 30%, transparent)' }}>
+            <div className="flex flex-wrap items-start justify-between gap-6">
+              <div className="max-w-xl">
+                <p className="pg-eyebrow">Estudio Play and Go</p>
+                <h2 className="pg-title">Pon a prueba lo aprendido</h2>
+                <p className="pg-lede">
+                  El motor local compone y renderiza en tu navegador sin costo: tu dirección de voz, tempo, género e
+                  instrumentación se convierte en audio descargable. Con inscripción activa se añaden voces y mezcla
+                  completa.
+                </p>
+              </div>
+              <div className="pg-metric items-center px-5 py-4 text-center" style={{ border: '1px solid color-mix(in srgb, var(--pg-amber) 24%, transparent)', background: 'color-mix(in srgb, var(--pg-amber) 7%, transparent)' }}>
+                <b>2 / día</b>
+                <span>Inscripción Pro</span>
+              </div>
+            </div>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <Link href="/studio" className="pg-btn pg-btn-primary">Abrir el compositor <Music2 size={15} /></Link>
+              <Link href="/biblioteca" className="pg-btn pg-btn-ghost">Ver mi biblioteca</Link>
+              <button type="button" className="pg-btn pg-btn-ghost" onClick={() => setShowRegister(true)}>
+                Inscribirme al curso · {coursePrice}
+              </button>
+            </div>
+          </div>
+        </Reveal>
+
+        <div className="mt-10">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="max-w-xl">
+              <p className="pg-eyebrow">Ideas para empezar</p>
+              <h3 className="pg-title" data-size="sm">Plantillas que sí producen resultados</h3>
+            </div>
+            <span className="pg-chip" data-tone="violet">3 plantillas</span>
+          </div>
+          <div className="mt-6 grid gap-4 md:grid-cols-3">
+            {prompts.map((item, index) => (
+              <Reveal key={item.name} delay={index * 70}>
+                <button
+                  type="button"
+                  onClick={() => { setTemplate({ name: item.name, copy: item.copy }); setCopied(false); setStatus('') }}
+                  className="pg-card pg-card-hover relative h-full overflow-hidden p-5 text-left"
+                >
+                  <img src={item.image} alt="" aria-hidden="true" loading="lazy" className="prompt-visual absolute inset-0 h-full w-full object-cover" />
+                  <span className="relative z-10 flex items-center justify-between">
+                    <span className="pg-chip" data-tone="violet">Plantilla</span>
+                    <Sparkles size={17} style={{ color: 'var(--pg-cyan)' }} />
+                  </span>
+                  <strong className="relative z-10 mt-6 block" style={{ fontSize: 'var(--pg-step-1)', fontWeight: 600, color: 'var(--pg-ink)' }}>{item.name}</strong>
+                  <span className="relative z-10 mt-1.5 block font-mono" style={{ fontSize: 'var(--pg-step--1)', color: 'var(--pg-cyan)' }}>{item.meta}</span>
+                  <span className="relative z-10 mt-4 inline-flex items-center gap-2" style={{ fontSize: 'var(--pg-step--1)', color: 'var(--pg-muted)' }}>
+                    Abrir plantilla <ArrowRight size={13} />
+                  </span>
+                </button>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
 
     {/* ------------------------------------------------------ TU ESPACIO */}
     <section id="tu-espacio" className="pg-section">
@@ -568,195 +466,6 @@ export function CourseDashboard() {
         </div>
       </div>
     </section>
-
-    {/* ---------------------------------------------------------- RUTA */}
-    <ModuleGrid />
-
-    {/* ------------------------------------------------------ PROGRAMA */}
-    <section id="sesiones" className="pg-section">
-      <div className="pg-container">
-        <div className="max-w-2xl">
-          <p className="pg-eyebrow">Programa completo · 5 módulos</p>
-          <h2 className="pg-title">Cada sesión termina en una práctica.</h2>
-          <p className="pg-lede">
-            Lecciones breves, ejemplos guiados y ejercicios con entregables para pasar de explorar herramientas a
-            tomar decisiones de productor.
-          </p>
-        </div>
-        <div className="mt-10 grid gap-4 lg:grid-cols-2">
-          {curriculum.map((item, index) => (
-            <Reveal key={item.module} delay={(index % 2) * 90}>
-              <details className="pg-card group h-full p-5">
-                <summary className="flex cursor-pointer list-none items-start gap-4">
-                  <span className="pg-mark">
-                    0{index + 1}
-                  </span>
-                  <span className="flex-1">
-                    <span className="pg-eyebrow" style={{ color: 'var(--pg-magenta)', letterSpacing: '.2em' }}>
-                      {item.module} · {item.duration}
-                    </span>
-                    <strong className="mt-1.5 block" style={{ fontSize: 'var(--pg-step-1)', fontWeight: 600 }}>{item.title}</strong>
-                    <span className="mt-2 block leading-5" style={{ fontSize: 'var(--pg-step--1)', color: 'var(--pg-muted)' }}>{item.objective}</span>
-                  </span>
-                  <ChevronRight size={18} className="mt-1 shrink-0 transition group-open:rotate-90" style={{ color: 'var(--pg-cyan)' }} />
-                </summary>
-                <ol className="mt-5 flex flex-col gap-3 border-l pl-5" style={{ borderColor: 'var(--pg-hairline)' }}>
-                  {item.lessons.map((lesson, lessonIndex) => (
-                    <li key={lesson} className="leading-6" style={{ fontSize: 'var(--pg-step--1)', color: 'var(--pg-text)' }}>
-                      <span className="mr-2 font-mono" style={{ color: 'var(--pg-cyan)' }}>{String(lessonIndex + 1).padStart(2, '0')}</span>
-                      {lesson}
-                    </li>
-                  ))}
-                </ol>
-                <div className="pg-callout mt-5">
-                  <strong>Entregable · </strong>{item.deliverable}
-                </div>
-              </details>
-            </Reveal>
-          ))}
-        </div>
-      </div>
-    </section>
-
-    {/* ------------------------------------------------------- PROMPTS */}
-    <section id="prompts" className="pg-section">
-      <div className="pg-container">
-        <div className="max-w-2xl">
-          <p className="pg-eyebrow" style={{ color: 'var(--pg-magenta)' }}>Laboratorio creativo</p>
-          <h2 className="pg-title">Prompts que sí producen resultados</h2>
-          <p className="pg-lede">
-            Plantillas con dirección de voz, BPM, instrumentación, dinámica y mezcla. Ábrelas en el estudio local y
-            modifícalas una variable a la vez.
-          </p>
-        </div>
-        <div className="mt-10 grid gap-4 lg:grid-cols-3">
-          {prompts.map((item, index) => (
-            <Reveal key={item.name} delay={index * 80}>
-              <button
-                type="button"
-                onClick={() => { setTemplate({ name: item.name, copy: item.copy }); setCopied(false); setStatus('') }}
-                className="pg-card pg-card-hover relative h-full overflow-hidden p-5 text-left"
-              >
-                <img src={editorialVisuals[index + 1].src} alt="" aria-hidden="true" loading="lazy" className="prompt-visual absolute inset-0 h-full w-full object-cover" />
-                <span className="relative z-10 flex items-center justify-between">
-                  <span className="pg-chip" data-tone="violet">Plantilla</span>
-                  <Music2 size={18} style={{ color: 'var(--pg-cyan)' }} />
-                </span>
-                <strong className="relative z-10 mt-7 block" style={{ fontSize: 'var(--pg-step-1)', fontWeight: 600, color: 'var(--pg-ink)' }}>{item.name}</strong>
-                <span className="relative z-10 mt-2 block font-mono" style={{ fontSize: 'var(--pg-step--1)', color: 'var(--pg-cyan)' }}>{item.meta}</span>
-                <span className="relative z-10 mt-4 line-clamp-2 block leading-5" style={{ fontSize: 'var(--pg-step--1)', color: 'var(--pg-muted)' }}>{item.copy}</span>
-                <span className="relative z-10 mt-6 flex items-center gap-2" style={{ fontSize: 'var(--pg-step--1)', color: 'var(--pg-magenta)' }}>
-                  Abrir plantilla <ArrowRight size={13} />
-                </span>
-              </button>
-            </Reveal>
-          ))}
-        </div>
-      </div>
-    </section>
-
-    {/* ------------------------------------------------------- ESTUDIO */}
-    <section id="estudio" className="pg-section">
-      <div className="pg-container">
-        <Reveal>
-          <div className="pg-card p-6 sm:p-10" style={{ borderColor: 'color-mix(in srgb, var(--pg-cyan) 30%, transparent)' }}>
-            <div className="flex flex-wrap items-start justify-between gap-6">
-              <div className="max-w-xl">
-                <p className="pg-eyebrow">Estudio Play and Go</p>
-                <h2 className="pg-title">Pon a prueba lo aprendido</h2>
-                <p className="pg-lede">
-                  El motor local compone y renderiza en tu navegador sin costo: tu dirección de voz, tempo, género e
-                  instrumentación se convierte en audio descargable. Con inscripción activa se añaden voces y mezcla
-                  completa.
-                </p>
-              </div>
-              <div className="pg-metric items-center px-5 py-4 text-center" style={{ border: '1px solid color-mix(in srgb, var(--pg-amber) 24%, transparent)', background: 'color-mix(in srgb, var(--pg-amber) 7%, transparent)' }}>
-                <b>2 / día</b>
-                <span>Inscripción Pro</span>
-              </div>
-            </div>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <a href="/studio" className="pg-btn pg-btn-primary">Abrir el compositor <Music2 size={15} /></a>
-              <a href="/biblioteca" className="pg-btn pg-btn-ghost">Ver mi biblioteca</a>
-            </div>
-          </div>
-        </Reveal>
-      </div>
-    </section>
-
-    {/* -------------------------------------------------------- LOGROS */}
-    <section id="logros" className="pg-section">
-      <div className="pg-container">
-        <div className="grid gap-10 lg:grid-cols-[.85fr_1.15fr] lg:items-center">
-          <div>
-            <p className="pg-eyebrow" data-tone="amber">Progreso visible</p>
-            <h2 className="pg-title">Cada práctica desbloquea una frecuencia nueva.</h2>
-            <p className="pg-lede">
-              Colecciona insignias, construye tu portafolio y demuestra que puedes dirigir una producción completa.
-            </p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            {badges.map((badge, index) => (
-              <Reveal key={badge.label} delay={index * 90}>
-                <div className="pg-card h-full p-5 text-center">
-                  <span
-                    className="mx-auto flex size-12 items-center justify-center rounded-2xl"
-                    style={{ background: 'color-mix(in srgb, var(--pg-amber) 13%, transparent)', color: 'var(--pg-amber)' }}
-                  >
-                    <badge.icon size={20} />
-                  </span>
-                  <p className="mt-4" style={{ fontSize: 'var(--pg-step-0)', fontWeight: 500, color: 'var(--pg-ink)' }}>{badge.label}</p>
-                  <p className="mt-2"><span className="pg-chip" data-tone={badge.tone}>{badge.requirement}</span></p>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
-
-    {/* ------------------------------------------------------ VISUALES */}
-    <section id="visuales" className="pg-section pg-color-burst">
-      <div className="pg-container">
-        <div className="flex flex-wrap items-end justify-between gap-5">
-          <div className="max-w-2xl"><p className="pg-eyebrow">Música · imagen · imaginación</p><h2 className="pg-title">Una interfaz que también se escucha con los ojos.</h2><p className="pg-lede">Diez atmósferas originales repartidas entre el hero, el laboratorio y esta galería final: cada una acompaña una etapa distinta del proceso creativo.</p></div>
-          <span className="pg-chip" data-tone="amber">10 atmósferas originales</span>
-        </div>
-        <div className="visual-mosaic mt-10">
-          {editorialVisuals.slice(3).map((visual, index) => <Reveal key={visual.src} delay={index * 55}><figure className={`visual-tile visual-tile-${index % 4}`}><img src={visual.src} alt={visual.alt} loading="lazy" /><figcaption><span>Frecuencia {String(index + 4).padStart(2, '0')}</span><b>{['Órbita', 'Oro líquido', 'Voz', 'Mezcla', 'Escucha', 'Arquitectura', 'Chispa', 'Modular', 'Beat lab', 'Vocal lab'][index]}</b></figcaption></figure></Reveal>)}
-        </div>
-      </div>
-    </section>
-
-    <footer className="pg-section" style={{ paddingTop: '3.5rem' }}>
-      <div className="pg-container">
-        <TamvQuote variant="footer" />
-        <span className="pg-rule mb-8 mt-10 block" />
-        <div className="flex flex-wrap items-center justify-between gap-6">
-          <div className="flex items-center gap-4">
-            <img src={logoMark} alt="TAMV ONLINE Network" width={44} height={44} className="size-11 rounded-xl object-cover ring-1 ring-[#d8c99d]/40" />
-            <span className="block">
-              <strong className="pg-item-title block tracking-[0.18em]">TAMV ONLINE</strong>
-              <span className="pg-eyebrow" style={{ letterSpacing: '.2em' }}>Tecnología · música · futuro</span>
-            </span>
-          </div>
-          <div className="flex flex-col items-start gap-2 sm:items-end">
-            <p style={{ fontSize: 'var(--pg-step--1)', color: 'var(--pg-muted)' }}>
-              Play and Go by TAMV ONLINE · Orgullosamente Realmontenses
-            </p>
-            <Link href="/informacion" className="pg-minilink">
-              Información
-            </Link>
-            <Link href="/terminos" className="pg-minilink">
-              Términos y Condiciones
-            </Link>
-            <Link href="/privacidad" className="pg-minilink">
-              Política de Privacidad
-            </Link>
-          </div>
-        </div>
-      </div>
-    </footer>
 
     {/* ------------------------------------------------------ ASISTENTE */}
     <button

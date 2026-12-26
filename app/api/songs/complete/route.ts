@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { and, eq, ne } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 
@@ -5,6 +6,7 @@ import { AUDIO_HEADER_BYTES, verifyAudioHeader } from '@/lib/audio-file-signatur
 import { getRequestUser } from '@/lib/auth-session'
 import { db } from '@/lib/db'
 import { songs } from '@/lib/db/schema'
+import { recordStoredOriginal } from '@/lib/music/settlement'
 import { deletePrivateAudio, signPrivateAudio, storePrivateAudio } from '@/lib/storage'
 import { enforcePolicy } from '@/lib/rate-limit'
 
@@ -133,8 +135,10 @@ export async function POST(request: Request) {
 
   const path = `${user.id}/${songId}.${extension}`
   let signedUrl: string
+  let audioBytes: Uint8Array
   try {
-    await storePrivateAudio(user.id, path, new Uint8Array(await file.arrayBuffer()), file.type)
+    audioBytes = new Uint8Array(await file.arrayBuffer())
+    await storePrivateAudio(user.id, path, audioBytes, file.type)
     signedUrl = await signPrivateAudio(user.id, path, SIGNED_URL_TTL_SECONDS)
   } catch (error) {
     console.error('[songs/complete] subida/firma en almacenamiento privado falló', error instanceof Error ? error.message : String(error))
@@ -165,6 +169,25 @@ export async function POST(request: Request) {
       console.error('[songs/complete] no se pudo limpiar audio sin fila', error instanceof Error ? error.message : String(error))
     }
     return NextResponse.json({ error: 'La canción cambió mientras guardábamos el audio.', code: 'update_failed' }, { status: 409 })
+  }
+
+  // Procedencia y artefacto original: si falla el registro, la canción ya está
+  // guardada y el archivo sigue siendo reproducible; se avisa en logs.
+  try {
+    await recordStoredOriginal({
+      userId: user.id,
+      songId,
+      provider: 'local-browser',
+      model: 'play-and-go-browser-engine',
+      storagePath: path,
+      source: 'browser-local',
+      byteSize: audioBytes.byteLength,
+      contentHash: createHash('sha256').update(audioBytes).digest('hex'),
+      durationSeconds: duration,
+      metadata: { engine: 'local-browser', render: 'client-tone' },
+    })
+  } catch (error) {
+    console.error('[songs/complete] no se pudo registrar artefacto/derechos', error instanceof Error ? error.message : String(error))
   }
 
   return NextResponse.json(

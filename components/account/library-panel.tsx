@@ -1,7 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Download, Music2, Sparkles, Trash2 } from 'lucide-react'
+import { Download, Music2, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
+
+import { SongVersions } from '@/components/account/song-versions'
 
 /**
  * Espejo de lo que devuelve `GET /api/songs`. `playableUrl` ya viene firmada
@@ -20,9 +22,28 @@ interface Song {
   storage_path: string | null
   duration_seconds: number | null
   error: string | null
+  provider_task_id: string | null
   lesson_id: string | null
   created_at: string
   playableUrl: string | null
+  rights: {
+    provider: string
+    model: string | null
+    source: string
+    licenseName: string
+    licenseUrl: string | null
+    commercialUse: 'allowed' | 'restricted' | 'unknown'
+    consentRequired: boolean
+    consentStatus: string
+    consentNote: string | null
+    notes: string | null
+  } | null
+}
+
+const COMMERCIAL_PILL: Record<string, { label: string; tone: 'mint' | 'amber' | 'cyan' }> = {
+  allowed: { label: 'Uso comercial permitido', tone: 'mint' },
+  restricted: { label: 'Uso comercial restringido', tone: 'amber' },
+  unknown: { label: 'Uso comercial por verificar', tone: 'cyan' },
 }
 
 type LoadState = 'loading' | 'ready' | 'empty' | 'unauthorized' | 'unconfigured' | 'error'
@@ -52,6 +73,7 @@ export function LibraryPanel() {
   const [notice, setNotice] = useState<string | null>(null)
   const [songs, setSongs] = useState<Song[]>([])
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [retryingId, setRetryingId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setState('loading')
@@ -120,6 +142,26 @@ export function LibraryPanel() {
       setNotice('Se cortó la conexión al borrar. Revisa tu red.')
     } finally {
       setDeletingId(null)
+    }
+  }
+
+  async function retrySong(song: Song) {
+    if (!song.provider_task_id) return
+    setRetryingId(song.id)
+    setNotice(null)
+    try {
+      const response = await fetch(`/api/task/${encodeURIComponent(song.provider_task_id)}/retry`, { method: 'POST' })
+      const payload = (await response.json().catch(() => null)) as { error?: string; taskId?: string } | null
+      if (!response.ok) {
+        setNotice(payload?.error ?? 'No se pudo reintentar la generación.')
+        return
+      }
+      setNotice('Reintento enviado. El estado se actualizará al consultar de nuevo.')
+      await load()
+    } catch {
+      setNotice('Se cortó la conexión al reintentar. Revisa tu red.')
+    } finally {
+      setRetryingId(null)
     }
   }
 
@@ -226,12 +268,21 @@ export function LibraryPanel() {
                         {STATUS_LABEL[song.status] ?? song.status}
                       </span>
                       <span className="pg-pill">
-                        Motor: {song.engine === 'provider' ? 'proveedor' : song.engine === 'local' ? 'local' : song.engine}
+                        Motor: {song.engine === 'provider' ? 'proveedor' : song.engine === 'local' ? 'local' : song.engine === 'worker' ? 'MusicGen (worker)' : song.engine}
                       </span>
                       {song.genre && <span>{song.genre}</span>}
                       {typeof song.tempo === 'number' && <span>{song.tempo} BPM</span>}
                       {typeof song.duration_seconds === 'number' && (
                         <span>{Math.round(song.duration_seconds)} s</span>
+                      )}
+                      {song.rights && (
+                        <span
+                          className="pg-pill"
+                          data-tone={(COMMERCIAL_PILL[song.rights.commercialUse] ?? COMMERCIAL_PILL.unknown).tone}
+                          title={`${song.rights.licenseName}${song.rights.model ? ` · ${song.rights.model}` : ''}`}
+                        >
+                          {(COMMERCIAL_PILL[song.rights.commercialUse] ?? COMMERCIAL_PILL.unknown).label}
+                        </span>
                       )}
                     </div>
                     {song.prompt && <p className="pg-note mt-3 line-clamp-2">{song.prompt}</p>}
@@ -242,6 +293,17 @@ export function LibraryPanel() {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2">
+                    {song.status === 'error' && song.engine === 'provider' && song.provider_task_id && (
+                      <button
+                        type="button"
+                        onClick={() => void retrySong(song)}
+                        disabled={retryingId === song.id}
+                        className="pg-btn pg-btn-ghost pg-btn-sm"
+                        aria-label={`Reintentar generación de ${song.title ?? 'canción'}`}
+                      >
+                        <RefreshCw size={14} aria-hidden /> {retryingId === song.id ? 'Reintentando…' : 'Reintentar'}
+                      </button>
+                    )}
                     {canPlay && song.playableUrl && (
                       <a
                         href={song.playableUrl}
@@ -280,6 +342,8 @@ export function LibraryPanel() {
                       : 'El audio estará disponible cuando la generación termine.'}
                   </p>
                 )}
+
+                <SongVersions songId={song.id} title={song.title ?? 'esta canción'} />
               </li>
             )
           })}

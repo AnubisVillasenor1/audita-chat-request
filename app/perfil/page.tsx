@@ -17,13 +17,7 @@ export default function PerfilPage() {
     >
       <div aria-hidden className="pg-glow" />
 
-      <header className="pg-container py-5">
-        <a href="/" className="pg-navlink inline-flex items-center gap-2">
-          ← Volver a Play and Go
-        </a>
-      </header>
-
-      <div className="pg-container max-w-4xl pt-6 pb-20">
+      <div className="pg-container max-w-4xl pb-20 pt-6">
         <AccountTabs active="perfil" />
 
         <div className="mt-6">
