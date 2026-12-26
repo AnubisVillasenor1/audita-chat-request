@@ -99,7 +99,7 @@ for (const check of checks) {
       const payload = await response.json().catch(() => null)
       const inventoryOk =
         Array.isArray(payload?.providers) &&
-        payload.providers.length === 5 &&
+        payload.providers.length === 6 &&
         payload.providers.every(
           (provider) =>
             typeof provider?.id === 'string' &&
@@ -117,7 +117,7 @@ for (const check of checks) {
         failures += 1
         console.error('FAIL capability inventory contract: providers, engines or sanitized output missing')
       } else {
-        console.log('PASS capability inventory contract: five providers and honest engine states')
+        console.log('PASS capability inventory contract: six providers and honest engine states')
       }
     }
 

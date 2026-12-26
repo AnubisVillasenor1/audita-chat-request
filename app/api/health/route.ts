@@ -29,7 +29,7 @@ export async function GET(request: Request) {
   const musicProvider = activeProvider.id
   const providerConfigured = inventory.activeProviderSupported && activeProvider.configured
   const providerNeedsCallback = activeProvider.operations.callback
-  const musicProviderUrlProductionSafe = activeProvider.blockers.every((blocker) => !blocker.startsWith('LOCAL_MUSIC_API_URL'))
+  const musicProviderUrlProductionSafe = activeProvider.blockers.every((blocker) => !blocker.startsWith('LOCAL_MUSIC_API_URL') && !blocker.startsWith('TAMV_SONIC_ENGINE_URL'))
   const musicCallbackReady = !providerNeedsCallback || Boolean(process.env.GENERATOR_CALLBACK_SECRET?.trim())
 
   const effectiveAppUrl = getAppUrl(request)
