@@ -83,7 +83,7 @@ export const MUSIC_PROVIDER_CAPABILITIES: Record<MusicProviderId, ProviderDefini
 export interface ProviderInventoryItem extends ProviderDefinition {
   active: boolean; configured: boolean; ready: boolean; missing: string[]; blockers: string[]
 }
-export interface EngineInventoryItem { label: string; detail: string; available: boolean; missing: string[] }
+export interface EngineInventoryItem { label: string; detail: string; available: boolean; missing: string[]; operations?: readonly string[] }
 export interface CapabilityInventory {
   activeProvider: MusicProviderId; activeProviderRequested: string | null; activeProviderSupported: boolean
   generatedAt: string; providers: ProviderInventoryItem[]
@@ -158,7 +158,7 @@ export function getCapabilityInventory(env: Record<string, string | undefined> =
     generatedAt: new Date().toISOString(), providers,
     engines: {
       remoteAudioCore: { label: 'TAMV AudioCore', detail: 'Análisis DSP remoto y nativo.', available: coreMissing.length === 0, missing: coreMissing },
-      wavEditing: { label: 'Edición y almacenamiento WAV', detail: 'Persistencia privada de audio y artefactos.', available: storageReady, missing: storageMissing },
+      wavEditing: { label: 'Edición y almacenamiento WAV', detail: 'Persistencia privada de audio y artefactos.', available: storageReady, missing: storageMissing, operations: WAV_EDITING_OPERATIONS },
       musicgenQueue: { label: 'MusicGen asíncrono', detail: 'Cola duradera de generación fuera de Vercel.', available: queueMissing.length === 0, missing: queueMissing },
       stemSeparation: { label: 'Separación de stems (Demucs)', detail: 'Servicio privado de separación de fuentes.', available: stems.configured, missing: stems.missing },
     },
