@@ -25,11 +25,11 @@ const files = Object.fromEntries(
   ),
 )
 
-const providerIds = ['suno', 'replicate', 'fal', 'huggingface', 'local']
+const providerIds = ['suno', 'replicate', 'fal', 'huggingface', 'local', 'sonic']
 
 const checks = [
   [
-    'el inventario declara los cinco proveedores',
+    'el inventario declara todos los proveedores, incluido Sonic Engine',
     providerIds.every((id) => new RegExp(`^  ${id}: \\{`, 'm').test(files.capabilities)),
   ],
   [
