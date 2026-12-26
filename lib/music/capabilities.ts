@@ -1,5 +1,6 @@
 import type { MusicProviderId } from '@/lib/music/types'
 
+const WAV_EDITING_OPERATIONS = ['trim', 'gain', 'normalize', 'fadeIn', 'fadeOut', 'export-wav'] as const
 export type SupportLevel = 'yes' | 'no' | 'model-dependent'
 export type MusicCapabilityStatus = 'implemented' | 'partial' | 'provider_required' | 'not_implemented'
 export interface MusicCapability {

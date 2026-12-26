@@ -16,7 +16,7 @@ No guardes valores secretos en Git, variables NEXT_PUBLIC_ ni logs. La URL del s
 - TAMV_SONIC_ENGINE_TOKEN: mismo token interno.
 - TAMV_SONIC_CALLBACK_HOSTS: host exacto de la app que recibe callbacks.
 - REDIS_URL: Redis con TLS/ACL.
-- S3_BUCKET, AWS_REGION y credenciales por rol o secret manager.
+- S3_BUCKET (usa song-audio para coincidir con la app), S3_REGION/AWS_REGION, S3_ENDPOINT privado, S3_PUBLIC_ENDPOINT accesible desde Vercel, S3_ACCESS_KEY/S3_SECRET_KEY o credenciales AWS por rol/secret manager.
 - TAMV_SONIC_MUSICGEN_MODEL: opcional.
 - HF_TOKEN: opcional.
 

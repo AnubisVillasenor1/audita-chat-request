@@ -61,7 +61,7 @@ def backends() -> dict:
     return {
         "selected": "transformers-musicgen",
         "model": os.environ.get("TAMV_SONIC_MUSICGEN_MODEL", "facebook/musicgen-small"),
-        "available": bool(os.environ.get("S3_BUCKET") and os.environ.get("REDIS_URL")),
+        "available": bool(os.environ.get("REDIS_URL") and (os.environ.get("S3_ENDPOINT") or os.environ.get("AWS_ENDPOINT_URL_S3")) and (os.environ.get("S3_PUBLIC_ENDPOINT") or os.environ.get("S3_ENDPOINT") or os.environ.get("AWS_ENDPOINT_URL_S3"))),
         "capabilities": ["text-to-audio", "instrumental", "async-callback"],
         "limitations": ["voice-generation-not-guaranteed", "stems-not-included", "model-license-must-be-verified"],
     }
@@ -77,7 +77,7 @@ def generate(payload: GenerateInput) -> dict:
         task_id = str(uuid4())
         queue.enqueue(
             "tamv_sonic_engine.worker.run_generation",
-            payload.model_dump(mode="json"),
+            {**payload.model_dump(mode="json"), "task_id": task_id},
             job_id=task_id,
             job_timeout=1800,
             result_ttl=86400,

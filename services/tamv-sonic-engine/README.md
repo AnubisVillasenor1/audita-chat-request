@@ -13,7 +13,7 @@ Servicio independiente para generación musical asíncrona. La API Next.js llama
 - TAMV_SONIC_ENGINE_TOKEN: secreto aleatorio de al menos 32 caracteres, idéntico en Vercel y el servicio.
 - TAMV_SONIC_CALLBACK_HOSTS: hosts exactos autorizados para callbacks HTTPS.
 - REDIS_URL: Redis administrado con TLS y ACL.
-- S3_BUCKET, AWS_REGION y credenciales mediante role/secret manager.
+- S3_BUCKET (por defecto song-audio), S3_REGION/AWS_REGION, S3_ENDPOINT (privado), S3_PUBLIC_ENDPOINT (presign accesible por la app), S3_ACCESS_KEY/S3_SECRET_KEY o AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY mediante secret manager.
 - TAMV_SONIC_MUSICGEN_MODEL: opcional, por defecto facebook/musicgen-small.
 - HF_TOKEN: opcional para modelos privados o límites de descarga.
 
