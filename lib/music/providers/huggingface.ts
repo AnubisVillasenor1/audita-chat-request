@@ -1,15 +1,15 @@
 import { createTaskId } from '@/lib/music/task-store'
 import type { GenerateMusicRequest, MusicProvider, ProviderGenerateResult } from '@/lib/music/types'
 import { ProviderNotConfiguredError } from '@/lib/music/providers/errors'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { signPrivateAudio, storePrivateAudio } from '@/lib/storage'
 
 /**
  * Hugging Face Inference API (MusicGen).
  *
  * Es síncrono: el modelo devuelve el WAV en la misma respuesta. Para
  * conservar el contrato de la app (taskId + tabla), el audio se sube al
- * bucket `song-audio` con el cliente de servicio y se devuelve su URL firmada;
- * la fila queda `ready` sin esperar a ningún callback. MusicGen es
+ * almacenamiento privado de Neon bajo la carpeta del usuario y se devuelve su
+ * URL firmada; la fila queda `ready` sin esperar a ningún callback. MusicGen es
  * instrumental: no promete voz; Ace-Step vía Space/modelo propio entra por el
  * proveedor `local`.
  *
@@ -52,20 +52,18 @@ export class HuggingFaceProvider implements MusicProvider {
     if (!bytes.length) throw new Error('Hugging Face devolvió un audio vacío')
 
     const taskId = createTaskId('hf')
-    const admin = createAdminClient()
-    if (!admin) throw new Error('Hugging Face devolvió audio pero Supabase no está configurado para guardarlo')
+    const ownerId = request.ownerId?.trim()
+    if (!ownerId) throw new Error('Hugging Face devolvió audio pero falta la cuenta dueña para guardarlo de forma privada')
 
-    const path = `provider/${taskId}.wav`
-    const { error: uploadError } = await admin.storage.from('song-audio').upload(path, bytes, {
-      contentType: 'audio/wav',
-      upsert: true,
-    })
-    if (uploadError) throw new Error(`No se pudo guardar el audio de Hugging Face: ${uploadError.message}`)
+    const storagePath = `${ownerId}/provider/${taskId}.wav`
+    try {
+      await storePrivateAudio(ownerId, storagePath, bytes, 'audio/wav')
+    } catch (error) {
+      throw new Error(`No se pudo guardar el audio de Hugging Face: ${error instanceof Error ? error.message : 'error de almacenamiento'}`)
+    }
 
-    const { data: signed } = await admin.storage.from('song-audio').createSignedUrl(path, 3600)
-    if (!signed?.signedUrl) throw new Error('No se pudo firmar el audio de Hugging Face')
-
-    return { taskId, provider: this.id, model, audioUrl: signed.signedUrl, status: 'completed' }
+    const audioUrl = await signPrivateAudio(ownerId, storagePath, 3600)
+    return { taskId, provider: this.id, model, audioUrl, storagePath, status: 'completed' }
   }
 }
 

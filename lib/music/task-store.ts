@@ -9,7 +9,7 @@ export interface TaskRecord extends MusicTask {
 /**
  * Almacén en memoria del proceso (MVP del manual §8).
  *
- * La verdad persistente es la fila `songs` en Supabase (`provider_task_id`),
+ * La verdad persistente es la fila `songs` en Neon (`provider_task_id`),
  * que es lo que lee `/api/task/[taskId]`. Este mapa es el registro
  * operativo del nodo que aceptó la petición (estado fino, modelo, prompt)
  * y desaparece al reiniciar: nunca es la única copia del audio.

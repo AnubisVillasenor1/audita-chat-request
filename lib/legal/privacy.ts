@@ -2,7 +2,7 @@
  * Política de Privacidad de TAMV Online Network.
  *
  * Se escribe contra lo que el código hace hoy, no contra una plantilla
- * genérica: las tablas de `supabase/migrations`, los proveedores de
+ * genérica: las tablas de `lib/db/schema.ts` en Neon, los proveedores de
  * `lib/music/providers` y las claves de `localStorage` que realmente usa la
  * app. Una política que enumera terceros que no existen —o que omite los que
  * sí reciben datos— es peor que no tenerla.
@@ -13,8 +13,8 @@
 
 import type { LegalBlock, LegalSection } from '@/lib/legal/terms'
 
-export const PRIVACY_VERSION = '1.1'
-export const PRIVACY_EFFECTIVE_DATE = '8 de noviembre de 2026'
+export const PRIVACY_VERSION = '1.2'
+export const PRIVACY_EFFECTIVE_DATE = '25 de diciembre de 2026'
 export const PRIVACY_RIGHTSHOLDER = 'Edwin Oswaldo Castillo Trejo'
 
 export const PRIVACY_RESPONSIBLE = {
@@ -29,7 +29,7 @@ const DATA_TABLE: LegalBlock = {
   rows: [
     [
       'Cuenta',
-      'Correo electrónico, contraseña almacenada como hash por Supabase Auth, nombre visible y rol (usuario o administrador)',
+      'Correo electrónico, contraseña almacenada como hash por Better Auth, nombre visible y rol (usuario o administrador)',
       'La persona al registrarse en /auth',
     ],
     [
@@ -65,8 +65,8 @@ const VENDORS_TABLE: LegalBlock = {
   head: ['Proveedor', 'Para qué', 'Qué recibe'],
   rows: [
     [
-      'Supabase',
-      'Autenticación, base de datos y almacenamiento privado del audio',
+      'Neon',
+      'Base de datos, autenticación con Better Auth y almacenamiento privado del audio',
       'Correo, hash de contraseña, perfil, progreso, metadatos de las canciones y los archivos WAV',
     ],
     [
@@ -208,7 +208,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Usamos cookies estrictamente necesarias para mantener la sesión autenticada de Supabase. Sin ellas no es posible iniciar sesión ni distinguir una cuenta de otra.',
+        text: 'Usamos cookies estrictamente necesarias para mantener la sesión autenticada de Better Auth. Sin ellas no es posible iniciar sesión ni distinguir una cuenta de otra.',
       },
       {
         kind: 'p',

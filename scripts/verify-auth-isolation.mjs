@@ -1,17 +1,16 @@
 /**
  * Contratos estáticos de autenticación y aislamiento por usuario.
  *
- * No sustituye a una prueba con Supabase real: verifica que el código mantiene
- * las propiedades que impiden leer o escribir datos de otra cuenta. Está en CI
- * para que una refactorización no elimine el filtro por `user_id` sin que nadie
- * lo note.
+ * No sustituye a una prueba con dos cuentas reales: verifica que el código
+ * mantiene las propiedades que impiden leer o escribir datos de otra cuenta
+ * sobre Better Auth + Drizzle + almacenamiento privado. Está en CI para que una
+ * refactorización no elimine el filtro por `userId` sin que nadie lo note.
  *
  * Ejecutar con `node scripts/verify-auth-isolation.mjs`.
  */
 
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
-import { readdir } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -25,8 +24,8 @@ const paths = {
   checkout: 'app/api/checkout/route.ts',
   exam: 'app/api/exam/route.ts',
   evaluate: 'app/api/advanced-audio/evaluate/route.ts',
-  rls: 'supabase/migrations/20261105190100_rls.sql',
-  storage: 'supabase/migrations/20261105190300_storage.sql',
+  schema: 'lib/db/schema.ts',
+  storage: 'lib/storage.ts',
   webhook: 'app/api/stripe/webhook/route.ts',
   callback: 'app/api/generate/callback/route.ts',
   unifiedCallback: 'app/api/callback/route.ts',
@@ -34,7 +33,6 @@ const paths = {
   voiceGenerate: 'app/api/voice/generate/route.ts',
   voiceStatus: 'app/api/voice/generate/[taskId]/route.ts',
   voiceAudio: 'app/api/voice/generate/[taskId]/audio/route.ts',
-  voiceMigration: 'supabase/migrations/20261112170000_creator_operating_system.sql',
 }
 
 const files = Object.fromEntries(
@@ -69,37 +67,43 @@ const clientSuppliedUser = /(?<![\w$])(?:body|payload|data|input|parsed\.value)\
 const checks = [
   [
     'el estado de una tarea se filtra por dueño y por task id',
-    /\.eq\(\s*'provider_task_id'\s*,\s*id\s*\)/.test(files.task) &&
-      /\.eq\(\s*'user_id'\s*,\s*user\.id\s*\)/.test(files.task),
+    files.task.includes('getRequestUser(request)') &&
+      /where\(and\(eq\(songs\.providerTaskId, id\), eq\(songs\.userId, user\.id\)\)\)/.test(files.task),
   ],
   [
     'la biblioteca sólo lista canciones del usuario autenticado',
-    /\.eq\(\s*'user_id'\s*,\s*user\.id\s*\)/.test(files.songs),
+    files.songs.includes('getRequestUser(request)') &&
+      files.songs.includes('.where(eq(songs.userId, user.id))') &&
+      files.songs.includes('.where(and(eq(songs.id, songId), eq(songs.userId, user.id)))'),
   ],
   [
-    'la subida comprueba propiedad antes de escribir en Storage',
-    /\.eq\(\s*'user_id'\s*,\s*user\.id\s*\)/.test(files.complete) &&
+    'la subida comprueba propiedad antes de escribir en almacenamiento privado',
+    files.complete.includes('getRequestUser(request)') &&
+      files.complete.includes('.where(and(eq(songs.id, songId), eq(songs.userId, user.id)))') &&
       files.complete.includes('${user.id}/${songId}.') &&
       files.complete.includes('PRIVATE_HEADERS'),
   ],
   [
-    'el progreso usa el id de la sesión como propietario de la RPC',
-    files.progress.includes('p_owner: user.id') &&
-      !/p_owner:\s*(?:body|payload|parsed)/.test(files.progress),
+    'el progreso escribe con el id de la sesión y consultas parametrizadas',
+    files.progress.includes('getRequestUser(request)') &&
+      files.progress.includes('[user.id, parsed.value.lessonId.trim()]') &&
+      !/p_owner|user_id\s*=\s*\$\{/.test(files.progress),
   ],
   [
-    'el plan se lee con una RPC sin parámetros ligada a auth.uid()',
-    files.entitlement.includes("rpc('read_entitlement')") &&
-      !/rpc\(\s*'read_entitlement'\s*,/.test(files.entitlement),
+    'el plan se lee filtrando por el usuario de la sesión',
+    files.entitlement.includes('getRequestUser(request)') &&
+      files.entitlement.includes('.where(eq(entitlements.userId, user.id))'),
   ],
   [
     'la generación actualiza la canción filtrando por dueño',
-    /\.eq\(\s*'user_id'\s*,\s*user\.id\s*\)/.test(files.generate),
+    files.generate.includes('getRequestUser(request)') &&
+      files.generate.includes('eq(songs.userId, user.id)') &&
+      files.generate.includes('ownerId: user.id'),
   ],
   [
     'checkout, examen y evaluación exigen sesión (401)',
     [files.checkout, files.exam, files.evaluate].every(
-      (text) => text.includes('getUser()') && text.includes('status: 401'),
+      (text) => text.includes('getRequestUser(request)') && text.includes('status: 401'),
     ),
   ],
   [
@@ -108,47 +112,45 @@ const checks = [
     () => routeSources.filter(({ text }) => clientSuppliedUser.test(text)).map(({ file }) => file).join(', '),
   ],
   [
-    'RLS activo en perfiles, canciones, derechos, progreso e insignias',
-    ['profiles', 'songs', 'entitlements', 'lesson_progress', 'badges'].every((table) =>
-      files.rls.includes(`alter table public.${table} enable row level security`),
-    ),
+    'las tablas de datos personales pertenecen a una cuenta por user_id',
+    ['songs', 'entitlements', 'voice_profiles', 'voice_generations', 'voice_consents', 'exam_attempts', 'certificates', 'creator_profiles', 'growth_plans', 'monetization_opportunities']
+      .every((table) => files.schema.includes(`pgTable('${table}'`)) &&
+      files.schema.includes("text('user_id')"),
   ],
   [
-    'las políticas de datos comparan contra auth.uid()',
-    (files.rls.match(/auth\.uid\(\)/g) ?? []).length >= 10 &&
-      files.rls.includes('using (user_id = (select auth.uid()))'),
-  ],
-  [
-    'el bucket es privado y la carpeta de Storage es el user id',
-    /'song-audio',\s*false,/.test(files.storage) &&
-      files.storage.includes('(storage.foldername(name))[1] = (select auth.uid()::text)') &&
-      (files.storage.match(/on storage\.objects/g) ?? []).length >= 4,
+    'el almacenamiento privado exige la carpeta del dueño',
+    files.storage.includes('assertPrivateKey(key, ownerId)') &&
+      files.storage.includes('key.startsWith(`${ownerId}/`)') &&
+      files.storage.includes('storePrivateAudio(ownerId: string'),
   ],
   [
     'los perfiles de voz requieren sesión y consentimiento explícito',
-    files.voiceProfiles.includes('getUser()') &&
+    files.voiceProfiles.includes('getRequestUser(request)') &&
       files.voiceProfiles.includes('consentAccepted !== true') &&
-      files.voiceProfiles.includes('is_consented: true') &&
-      files.voiceProfiles.includes(".eq('user_id', user.id)"),
+      files.voiceProfiles.includes('isConsented: true') &&
+      files.voiceProfiles.includes('eq(voiceProfiles.userId, user.id)'),
   ],
   [
     'la generación vocal es idempotente, limitada a la cuenta y privada',
     files.voiceGenerate.includes("request.headers.get('Idempotency-Key')") &&
-      files.voiceGenerate.includes(".eq('user_id', user.id)") &&
-      files.voiceAudio.includes(".eq('user_id', user.id)") &&
+      files.voiceGenerate.includes('eq(voiceGenerations.userId, user.id)') &&
+      files.voiceGenerate.includes('eq(voiceProfiles.userId, user.id)') &&
+      files.voiceGenerate.includes('`${user.id}/voice/${taskId}.${extension}`'),
+  ],
+  [
+    'la descarga de audio vocal valida dueño y responde sin caché pública',
+    files.voiceAudio.includes('getRequestUser(request)') &&
+      files.voiceAudio.includes('eq(voiceGenerations.userId, user.id)') &&
+      files.voiceAudio.includes('startsWith(`${user.id}/voice/`)') &&
       files.voiceAudio.includes("'Cache-Control': 'private, no-store'"),
   ],
   [
-    'las tablas de voz usan RLS de lectura propia y escritura service_role',
-    files.voiceMigration.includes("'voice_profiles'") &&
-      files.voiceMigration.includes("'voice_generations'") &&
-      files.voiceMigration.includes('alter table public.%I enable row level security') &&
-      files.voiceMigration.includes('user_id = (select auth.uid())') &&
-      files.voiceMigration.includes("'voice_generations'") &&
-      files.voiceMigration.includes('grant all privileges on table public.%I to service_role'),
+    'el estado vocal consulta sólo registros del usuario autenticado',
+    files.voiceStatus.includes('getRequestUser(request)') &&
+      files.voiceStatus.includes('eq(voiceGenerations.userId, user.id)'),
   ],
   [
-    'las rutas con service_role no escriben por un user id del cuerpo',
+    'webhook y callbacks no confían en un dueño enviado por el cliente',
     !clientSuppliedUser.test(files.webhook) &&
       !clientSuppliedUser.test(files.callback) &&
       !clientSuppliedUser.test(files.unifiedCallback) &&

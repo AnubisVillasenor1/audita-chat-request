@@ -23,8 +23,11 @@ const checks = [
   { path: '/robots.txt', label: 'robots.txt metadata route', method: 'GET', expected: [200] },
   { path: '/api/health', label: 'operational health endpoint', method: 'GET', expected: [200] },
   { path: '/sitemap.xml', label: 'sitemap metadata route', method: 'GET', expected: [200] },
-  { path: '/api/checkout', label: 'checkout fails closed without Supabase', method: 'POST', body: { productId: 'play-and-go-course' }, expected: [503] },
-  { path: '/api/generate', label: 'generation fails closed without Supabase', method: 'POST', body: { title: 'CI smoke test', prompt: 'instrumental piano', engine: 'local' }, expected: [503] },
+  { path: '/api/checkout', label: 'checkout requires an authenticated session', method: 'POST', body: { productId: 'play-and-go-course' }, expected: [401] },
+  { path: '/api/generate', label: 'generation requires an authenticated session', method: 'POST', body: { title: 'CI smoke test', prompt: 'instrumental piano', engine: 'local' }, expected: [401] },
+  { path: '/api/growth', label: 'growth route requires an authenticated session', method: 'GET', expected: [401] },
+  { path: '/api/exam', label: 'course exam publishes questions without answer key', method: 'GET', expected: [200] },
+  { path: '/api/certificates/verify', label: 'certificate verification rejects missing code', method: 'GET', expected: [400] },
   { path: '/api/stripe/webhook', label: 'Stripe webhook fails closed without secrets', method: 'POST', body: {}, expected: [503] },
   { path: '/api/music/plan', label: 'music planner fallback', method: 'POST', body: { prompt: 'instrumental ambient piano for focus' }, expected: [200] },
   { path: '/api/music/agents', label: 'multi-agent manifest', method: 'GET', expected: [200] },
@@ -38,7 +41,7 @@ const checks = [
   { path: '/api/advanced-audio/exam?module=governance', label: 'governance exam publishes questions without answer key', method: 'GET', expected: [200] },
   { path: '/api/advanced-audio/exam?module=capstone', label: 'capstone exam publishes questions without answer key', method: 'GET', expected: [200] },
   { path: '/api/advanced-audio/exam?module=unknown', label: 'unknown exam module fails closed', method: 'GET', expected: [400] },
-  { path: '/api/advanced-audio/evaluate', label: 'AI assessment fails closed without configured Supabase', method: 'POST', body: { moduleId: 'dsp', evidenceSummary: 'CI no-credential test' }, expected: [503] },
+  { path: '/api/advanced-audio/evaluate', label: 'AI assessment requires an authenticated session', method: 'POST', body: { moduleId: 'dsp', evidenceSummary: 'CI no-credential test' }, expected: [401] },
 ]
 
 let failures = 0
@@ -72,7 +75,11 @@ for (const check of checks) {
         typeof payload?.capabilities?.localMusic === 'boolean' &&
         typeof payload?.capabilities?.externalMusicReady === 'boolean' &&
         typeof payload?.rateLimit?.mode === 'string' &&
-        !JSON.stringify(payload).includes('SUPABASE_SERVICE_ROLE_KEY')
+        typeof payload?.checks?.neonDatabase === 'boolean' &&
+        typeof payload?.checks?.betterAuthSecret === 'boolean' &&
+        typeof payload?.checks?.neonStorage === 'boolean' &&
+        !JSON.stringify(payload).includes('DATABASE_URL') &&
+        !JSON.stringify(payload).includes('AWS_SECRET_ACCESS_KEY')
       if (!healthContractOk) {
         failures += 1
         console.error('FAIL health contract: missing operational checks or unexpected sensitive output')
@@ -119,6 +126,17 @@ for (const check of checks) {
       if (typeof payload?.answer !== 'string' || !payload.answer.trim()) {
         failures += 1
         console.error('FAIL course assistant response contract: missing answer')
+      }
+    }
+    if (check.path === '/api/exam' && response.status === 200) {
+      const payload = await response.json().catch(() => null)
+      const publicContractOk =
+        Array.isArray(payload?.questions) &&
+        payload.questions.length > 0 &&
+        payload.questions.every((question) => !('correctIndex' in question) && !('answer' in question))
+      if (!publicContractOk) {
+        failures += 1
+        console.error('FAIL course exam contract: missing public questions or answer key leaked')
       }
     }
     if (check.path.startsWith('/api/advanced-audio/exam?module=') && response.status === 200) {

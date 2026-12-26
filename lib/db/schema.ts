@@ -6,6 +6,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  real,
   text,
   timestamp,
   uuid,
@@ -196,4 +197,68 @@ export const songs = pgTable('songs', {
   analyzedAt: timestamp('analyzed_at', { withTimezone: true }),
   createdAt: createdAt('created_at'),
   updatedAt: updatedAt('updated_at'),
+})
+
+export const examAttempts = pgTable('exam_attempts', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull(),
+  score: integer('score').notNull(),
+  passed: boolean('passed').notNull(),
+  answers: jsonb('answers').notNull().default({}),
+  createdAt: createdAt('created_at'),
+})
+
+export const certificates = pgTable('certificates', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull(),
+  code: text('code').notNull().unique(),
+  examAttemptId: uuid('exam_attempt_id').references(() => examAttempts.id, { onDelete: 'set null' }),
+  issuedAt: createdAt('issued_at'),
+})
+
+export const creatorProfiles = pgTable('creator_profiles', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull().unique(),
+  federationId: text('federation_id').notNull().default('FED-01'),
+  stage: text('stage').notNull().default('explorer'),
+  primaryGoal: text('primary_goal'),
+  genre: text('genre'),
+  skills: jsonb('skills').notNull().default([]),
+  availableHoursPerWeek: integer('available_hours_per_week'),
+  budgetLevel: text('budget_level'),
+  audienceSize: integer('audience_size').notNull().default(0),
+  monetizationInterest: jsonb('monetization_interest').notNull().default([]),
+  onboardingGoal: text('onboarding_goal'),
+  experienceLevel: text('experience_level'),
+  createdAt: createdAt('created_at'),
+  updatedAt: updatedAt('updated_at'),
+})
+
+export const growthPlans = pgTable('growth_plans', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull(),
+  creatorProfileId: uuid('creator_profile_id').notNull().references(() => creatorProfiles.id, { onDelete: 'cascade' }),
+  horizonDays: integer('horizon_days').notNull(),
+  focusArea: text('focus_area').notNull(),
+  status: text('status').notNull().default('active'),
+  plan: jsonb('plan').notNull(),
+  aiSummary: text('ai_summary'),
+  createdAt: createdAt('created_at'),
+  updatedAt: updatedAt('updated_at'),
+})
+
+export const monetizationOpportunities = pgTable('monetization_opportunities', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull(),
+  creatorProfileId: uuid('creator_profile_id').notNull().references(() => creatorProfiles.id, { onDelete: 'cascade' }),
+  category: text('category').notNull(),
+  title: text('title').notNull(),
+  description: text('description').notNull(),
+  difficulty: text('difficulty').notNull(),
+  timeToFirstResult: text('time_to_first_result'),
+  requiredAssets: jsonb('required_assets').notNull().default([]),
+  recommendedActions: jsonb('recommended_actions').notNull().default([]),
+  fitScore: real('fit_score').notNull().default(0),
+  status: text('status').notNull().default('suggested'),
+  createdAt: createdAt('created_at'),
 })

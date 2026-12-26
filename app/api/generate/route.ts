@@ -115,11 +115,11 @@ export async function POST(request: Request) {
   try {
     const duration = clamp(body?.duration, 5, 120, 30)
     const instrumental = body?.instrumental === true
-    const result = await provider.generate({ prompt, lyrics: lyrics ?? undefined, customMode: true, instrumental, duration, callbackUrl, title, genre: genre ?? undefined })
+    const result = await provider.generate({ prompt, lyrics: lyrics ?? undefined, customMode: true, instrumental, duration, callbackUrl, title, genre: genre ?? undefined, ownerId: user.id })
     createTask({ taskId: result.taskId, provider: result.provider, model: result.model, request: { prompt, lyrics: lyrics ?? undefined, instrumental, duration, callbackUrl, title, genre: genre ?? undefined } })
 
     if (result.audioUrl) {
-      await db.update(songs).set({ status: 'ready', audioUrl: result.audioUrl, providerTaskId: result.taskId, updatedAt: new Date() }).where(and(eq(songs.id, song.id), eq(songs.userId, user.id)))
+      await db.update(songs).set({ status: 'ready', audioUrl: result.audioUrl, storagePath: result.storagePath ?? null, providerTaskId: result.taskId, updatedAt: new Date() }).where(and(eq(songs.id, song.id), eq(songs.userId, user.id)))
       setTaskStatus(result.taskId, 'completed', { audioUrl: result.audioUrl, model: result.model })
       return NextResponse.json({ song, taskId: result.taskId, data: { taskId: result.taskId }, provider: result.provider, model: result.model, status: 'completed', quota: { limit: quota.limit, used: quota.used } })
     }

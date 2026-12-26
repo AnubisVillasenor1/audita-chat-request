@@ -8,8 +8,8 @@ import {
   trimHistory,
   type ChatTurn,
 } from '@/lib/agent/guide'
+import { getRequestUser } from '@/lib/auth-session'
 import { RATE_LIMIT_POLICIES, checkPolicy } from '@/lib/rate-limit'
-import { createClient } from '@/lib/supabase/server'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -71,10 +71,7 @@ export async function POST(request: Request) {
   // dinero. Un visitante que pregunta el precio recibe la guía del curso sin
   // esperar el viaje de validación.
   if (agentProviderLabel()) {
-    const supabase = await createClient()
-    const {
-      data: { user },
-    } = (await supabase?.auth.getUser()) ?? { data: { user: null } }
+    const user = await getRequestUser(request)
 
     const scope = user ? 'agent.chat.authenticated' : 'agent.chat.anonymous'
     const limit = RATE_LIMIT_POLICIES[scope].limit

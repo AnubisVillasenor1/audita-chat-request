@@ -14,10 +14,13 @@ export const dynamic = 'force-dynamic'
  * Solo se publica presencia/configuración, nunca valores, IDs, correos ni claves.
  */
 export async function GET(request: Request) {
-  const supabaseUrl = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL?.trim())
-  const supabaseKey = Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim(),
+  const neonDatabase = Boolean(process.env.DATABASE_URL?.trim())
+  const betterAuthSecret = Boolean((process.env.BETTER_AUTH_SECRET?.trim().length ?? 0) >= 32)
+  const neonStorage = Boolean(
+    process.env.AWS_ENDPOINT_URL_S3?.trim() &&
+      process.env.AWS_REGION?.trim() &&
+      process.env.AWS_ACCESS_KEY_ID?.trim() &&
+      process.env.AWS_SECRET_ACCESS_KEY?.trim(),
   )
   const rateLimit = getRateLimitDiagnostics()
   const production =
@@ -99,8 +102,9 @@ export async function GET(request: Request) {
     appUrlConfigured,
     canonicalAppUrlConfigured,
     appUrlProductionSafe: !production || appUrlProductionSafe,
-    supabaseAuth: supabaseUrl && supabaseKey,
-    supabaseAdmin: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
+    neonDatabase,
+    betterAuthSecret,
+    neonStorage,
     stripe: Boolean(process.env.STRIPE_SECRET_KEY?.trim()),
     stripeWebhook: Boolean(process.env.STRIPE_WEBHOOK_SECRET?.trim()),
     generatorCallback: Boolean(process.env.GENERATOR_CALLBACK_SECRET?.trim()),
@@ -117,14 +121,15 @@ export async function GET(request: Request) {
   const serverMusicGenerationReady =
     checks.musicProviderConfigured &&
     checks.musicCallbackReady &&
-    checks.supabaseAdmin &&
+    checks.neonStorage &&
     appUrlConfigured &&
     (!production || (appUrlProductionSafe && musicProviderUrlProductionSafe))
   const degraded =
     !checks.appUrlConfigured ||
     (production && (!checks.canonicalAppUrlConfigured || !appUrlProductionSafe || !musicProviderUrlProductionSafe)) ||
-    !checks.supabaseAuth ||
-    !checks.supabaseAdmin ||
+    !checks.neonDatabase ||
+    !checks.betterAuthSecret ||
+    !checks.neonStorage ||
     !checks.stripe ||
     !checks.stripeWebhook ||
     !serverMusicGenerationReady ||

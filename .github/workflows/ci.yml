@@ -20,10 +20,11 @@ jobs:
     # No production secrets are passed to CI. The smoke suite verifies safe
     # no-credential behavior and local deterministic fallbacks.
     env:
-      NEXT_PUBLIC_SUPABASE_URL: ""
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ""
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ""
-      SUPABASE_SERVICE_ROLE_KEY: ""
+      # Sin credenciales reales: la base apunta a un host inaccesible para que
+      # las rutas protegidas respondan 401 en lugar de tocar datos de producción.
+      DATABASE_URL: "postgresql://ci:ci@127.0.0.1:5432/ci"
+      BETTER_AUTH_SECRET: "ci-only-better-auth-secret-000000000000000000000000"
+      BETTER_AUTH_URL: "http://localhost:3000"
       STRIPE_SECRET_KEY: ""
       STRIPE_WEBHOOK_SECRET: ""
       GENERATOR_CALLBACK_SECRET: ""
@@ -101,7 +102,7 @@ jobs:
             if (health.rateLimit.mode !== 'memory') {
               throw new Error('CI must run with the in-memory limiter, got ' + health.rateLimit.mode);
             }
-            if (health.checks.stripe || health.checks.supabaseAdmin) {
+            if (health.checks.stripe || health.checks.neonStorage) {
               throw new Error('CI must not report configured production credentials');
             }
             console.log('Health endpoint OK:', JSON.stringify(health.rateLimit));
