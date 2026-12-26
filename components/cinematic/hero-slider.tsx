@@ -43,8 +43,8 @@ const SLIDES: Slide[] = [
     kicker: 'TU ESPACIO PARA CREAR MÚSICA',
     title: 'Escribe una idea. Escucha lo que puede llegar a ser.',
     body: 'Empieza con unas palabras y crea tu primera pista en minutos. Después, si te gusta lo que escuchas, descubre herramientas, aprendizaje y caminos para hacer crecer tu proyecto musical.',
-    image: 'https://hebbkx1anhila5yf.public.blob.vercel-storage.com/image-AreBOueWqxiBtEDb44Sh6QeVy2XXXn.png',
-    imageAlt: 'Ondas sonoras y núcleo digital de Play & Go',
+    image: '/visuals/sound-orbit.png',
+    imageAlt: 'Órbita de frecuencias musicales de Play & Go',
     badges: [
       { icon: Sparkles, label: 'Empieza con una idea' },
       { icon: ShieldCheck, label: 'Prueba gratis, sin tarjeta' },
@@ -59,7 +59,7 @@ const SLIDES: Slide[] = [
     kicker: 'MÁS QUE GENERAR UNA CANCIÓN',
     title: 'Convierte la curiosidad en habilidades y nuevas posibilidades.',
     body: 'Aprende a producir, crea piezas para tu portafolio y descubre rutas para desarrollar proyectos musicales. Tú eliges hasta dónde llegar; no prometemos ingresos ni resultados automáticos.',
-    image: 'https://hebbkx1anhila5yf.public.blob.vercel-storage.com/image-SYL7u9dlxvRf1owhcV8uydpisCCLYa.png',
+    image: '/visuals/golden-wave.png',
     imageAlt: 'Onda sonora de oro líquido sobre fondo mineral',
     badges: [
       { icon: Music2, label: 'Aprendizaje práctico' },
@@ -75,8 +75,8 @@ const SLIDES: Slide[] = [
     kicker: 'Hook & Bridge · Instant Composer',
     title: 'Escribe una idea. Escucha una pista. Decide después.',
     body: 'El Instant Composer sintetiza en tu dispositivo, sin cuenta y sin enviar tu idea a un servidor. Al terminar, tres rutas: producir, programar o convertir la habilidad en producto.',
-    image: 'https://hebbkx1anhila5yf.public.blob.vercel-storage.com/image-msRLRHhnXYgQegdU708cURNdAc7Z5V.png',
-    imageAlt: 'Sintetizador de cristal futurista con luz cian',
+    image: '/visuals/crystal-synth.png',
+    imageAlt: 'Sintetizador de cristal futurista',
     badges: [
       { icon: Code2, label: 'Web Audio API + Tone.js' },
       { icon: ShieldCheck, label: 'Sin IA remota en esta versión' },

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Bell, ChevronRight, Moon, ShieldCheck, SlidersHorizontal, Volume2 } from 'lucide-react'
+import { Bell, ChevronRight, Moon, ShieldCheck, Volume2 } from 'lucide-react'
 
 const settings = [
   ['Experiencia visual', 'Modo oscuro cinematográfico', Moon, '/informacion'],
@@ -33,7 +33,7 @@ export default function AjustesPage() {
     })
   }
 
-  return <main className="pg-shell relative min-h-screen" style={{ background: 'var(--pg-bg)' }}><div className="pg-container relative max-w-4xl py-8 lg:py-12"><header className="flex items-center justify-between"><Link href="/" className="pg-navlink">← Volver al inicio</Link><SlidersHorizontal className="pg-accent-cyan" /></header><section className="pt-16"><p className="pg-eyebrow">Cuenta y sistema</p><h1 className="pg-title">Ajustes</h1><p className="pg-lede">Configura tu espacio creativo para que la interfaz se sienta tan personal como tu sonido.</p></section><div className="pg-rule my-10" /><section className="pg-panel overflow-hidden p-0">{settings.map(([title, copy, Icon, href], index) => (
+  return <main className="pg-shell relative min-h-screen" style={{ background: 'var(--pg-bg)' }}><div className="pg-container relative max-w-4xl py-8 lg:py-12"><section className="pt-6"><p className="pg-eyebrow">Cuenta y sistema</p><h1 className="pg-title">Ajustes</h1><p className="pg-lede">Configura tu espacio creativo para que la interfaz se sienta tan personal como tu sonido.</p></section><div className="pg-rule my-10" /><section className="pg-panel overflow-hidden p-0">{settings.map(([title, copy, Icon, href], index) => (
         title === 'Reproducción' ? (
           <button key={title as string} type="button" onClick={toggleEq} aria-pressed={eq !== false} className={`flex w-full items-center gap-4 p-5 text-left transition hover:bg-white/[.06] ${index ? 'border-t border-white/10' : ''}`}>
             <span className="pg-mark"><Icon size={19} /></span>

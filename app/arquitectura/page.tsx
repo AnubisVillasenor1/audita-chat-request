@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { ArrowLeft, Cpu, Gauge, Layers3, LockKeyhole, Radio, ShieldCheck } from 'lucide-react'
+import { Cpu, Gauge, Layers3, LockKeyhole, Radio, ShieldCheck } from 'lucide-react'
 import { AUDIOCORE_CONTRACTS, AUDIOCORE_IDENTITY, AUDIOCORE_LAYERS, AUDIOCORE_STATUS } from '@/lib/tamv-audiocore'
 import { TAMV_BRAND, TAMV_LEGAL_OWNER, TAMV_LEGAL_NOTICE } from '@/lib/tamv-identity'
 
@@ -17,7 +16,6 @@ export default function ArquitecturaPage() {
       <div aria-hidden className="pg-glow" />
       <div className="pg-container relative z-10 py-8 lg:py-12">
         <header className="flex flex-wrap items-center justify-between gap-4">
-          <Link href="/" className="pg-navlink inline-flex items-center gap-2"><ArrowLeft size={15} /> Volver al inicio</Link>
           <span className="pg-eyebrow">{TAMV_BRAND} · propiedad técnica</span>
         </header>
 

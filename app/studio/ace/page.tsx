@@ -1,5 +1,3 @@
-import Link from 'next/link'
-
 export const dynamic = 'force-dynamic'
 
 export default function AceMusicStudioPage() {
@@ -8,8 +6,7 @@ export default function AceMusicStudioPage() {
   return (
     <main className="pg-shell min-h-screen" style={{ background: 'var(--pg-bg)' }}>
       <div className="pg-container py-8" style={{ maxWidth: '76rem' }}>
-        <Link href="/studio" className="pg-navlink">← Volver al estudio</Link>
-        <header className="mb-6 mt-6">
+        <header className="mb-6">
           <p className="pg-eyebrow">TAMV Online Network · ACE-Step</p>
           <h1 className="pg-title">TAMV AI Music Studio</h1>
           <p className="pg-lede">MVP de generación de audio con biblioteca local. La generación real requiere conectar un servidor ACE-Step compatible.</p>

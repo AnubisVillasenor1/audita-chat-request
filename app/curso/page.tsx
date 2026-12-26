@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ArrowLeft, Music2, ArrowRight, AudioLines } from 'lucide-react'
+import { ArrowRight, AudioLines } from 'lucide-react'
 
 import { AccountTabs } from '@/components/account/account-tabs'
 import { CourseModulesIndex } from '@/components/course/module-index'
@@ -33,24 +33,14 @@ export default function CursoPage() {
     >
       <div aria-hidden className="pg-glow" />
 
-      <header className="pg-container flex items-center justify-between gap-4 py-5">
-        <Link href="/" className="pg-navlink inline-flex items-center gap-2">
-          <ArrowLeft size={14} aria-hidden="true" /> Inicio
-        </Link>
-        <p className="pg-eyebrow hidden sm:inline-flex">por TAMV Online Network</p>
-        <Link href="/studio" className="pg-navlink inline-flex items-center gap-2">
-          <Music2 size={14} aria-hidden="true" /> Estudio
-        </Link>
-      </header>
-
-      <div className="pg-container pb-20">
+      <div className="pg-container pb-20 pt-4">
         <div className="mb-8">
           <AccountTabs active="curso" />
         </div>
 
         <section className="relative isolate overflow-hidden rounded-3xl border border-white/10 px-6 py-10 sm:px-10 sm:py-14">
           <img
-            src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/image-Sw2qNcmzKsiSbVW7i3UI973sx8wETt.png"
+            src="/visuals/sonic-architecture.png"
             alt=""
             aria-hidden="true"
             className="absolute inset-0 -z-20 h-full w-full object-cover object-center opacity-55"

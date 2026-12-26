@@ -27,10 +27,7 @@ export default function PreciosPage() {
 
       <div className="pg-container py-14 sm:py-20">
         <header>
-          <a href="/" className="pg-navlink">
-            ← Volver a Play and Go
-          </a>
-          <p className="pg-eyebrow mt-9">Planes y acceso</p>
+          <p className="pg-eyebrow">Planes y acceso</p>
           <h1 className="pg-title">Elige cómo quieres aprender y crear</h1>
           <p className="pg-lede">
             Un solo precio por plan, leído del catálogo que cobra la pasarela. Empieza gratis con el

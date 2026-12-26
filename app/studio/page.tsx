@@ -56,11 +56,7 @@ export default async function StudioPage({
   return (
     <main className="pg-shell min-h-screen" style={{ background: 'var(--pg-bg)' }}>
       <div className="pg-container" style={{ maxWidth: '68rem', paddingTop: '2.5rem' }}>
-        <a href="/" className="pg-navlink">
-          ← Volver a Play and Go
-        </a>
-
-        <header className="mb-8 mt-6">
+        <header className="mb-8">
           <p className="pg-eyebrow">Estudio · TAMV Online Network</p>
           <h1 className="pg-title">Una canción, tres pasos</h1>
           <p className="pg-lede">
