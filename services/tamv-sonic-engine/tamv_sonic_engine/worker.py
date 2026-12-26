@@ -67,8 +67,8 @@ def run_generation(payload: dict) -> dict:
         access_key = os.environ.get("S3_ACCESS_KEY") or os.environ.get("AWS_ACCESS_KEY_ID")
         secret_key = os.environ.get("S3_SECRET_KEY") or os.environ.get("AWS_SECRET_ACCESS_KEY")
         credentials = {"aws_access_key_id": access_key, "aws_secret_access_key": secret_key} if access_key and secret_key else {}
-        client = boto3.client("s3", region_name=region, endpoint_url=upload_endpoint, config=Config(signature_version="s3v4"), **credentials)
-        presign_client = boto3.client("s3", region_name=region, endpoint_url=public_endpoint, config=Config(signature_version="s3v4"), **credentials)
+        client = boto3.client("s3", region_name=region, endpoint_url=upload_endpoint, config=Config(signature_version="s3v4", s3={"addressing_style": "path"}), **credentials)
+        presign_client = boto3.client("s3", region_name=region, endpoint_url=public_endpoint, config=Config(signature_version="s3v4", s3={"addressing_style": "path"}), **credentials)
         with tempfile.TemporaryDirectory(prefix="tamv-sonic-") as temp_dir:
             file_path = Path(temp_dir) / "generated.wav"
             sf.write(file_path, waveform, sample_rate, subtype="PCM_16")
